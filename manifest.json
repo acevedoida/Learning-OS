@@ -1,0 +1,10 @@
+{
+  "name": "Learning OS — Sistema Operativo de Aprendizaje",
+  "short_name": "Learning OS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "description": "Plataforma integral de aprendizaje en Bases de Datos, SQL, PostgreSQL, Python, JavaScript, React y Docker.",
+  "icons": []
+}
