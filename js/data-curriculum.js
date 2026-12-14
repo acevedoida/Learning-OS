@@ -1,10 +1,11 @@
 /* ==========================================================================
-   LEARNING OS — CURRÍCULO COMPLETO Y MODO APRENDIZ (59 TEMAS EN ORDEN EXACTO)
-   Prioridad 1: Bases de Datos (25 temas)
-   Prioridad 2: Python (10 temas)
-   Prioridad 3: JavaScript (10 temas)
-   Prioridad 4: React (7 temas)
-   Prioridad 5: Docker (7 temas)
+   LEARNING OS — CURRÍCULO COMPLETO Y MODO APRENDIZ (67 TEMAS EN ORDEN EXACTO)
+   Prioridad 1 (Etapa Inicial): Git & GitHub (8 temas)
+   Prioridad 2 (Ruta Principal): Bases de Datos (25 temas)
+   Prioridad 3: Python (10 temas)
+   Prioridad 4: JavaScript (10 temas)
+   Prioridad 5: React (7 temas)
+   Prioridad 6: Docker (7 temas)
    ========================================================================== */
 window.LearningOS = window.LearningOS || {};
 
@@ -14,6 +15,7 @@ window.LearningOS = window.LearningOS || {};
     cs50: { label: "CS50's Introduction to Databases with SQL (Harvard)", url: "https://cs50.harvard.edu/sql/" },
     fcc: { label: "freeCodeCamp — Relational Database & Backend", url: "https://www.freecodecamp.org/learn/" },
     gh: { label: "GitHub Skills — Cursos Interactivos Oficiales", url: "https://skills.github.com/" },
+    gitdoc: { label: "Pro Git Book — Documentación Oficial de Git", url: "https://git-scm.com/book/es/v2" },
     pg: { label: "PostgreSQL 17 Official Documentation", url: "https://www.postgresql.org/docs/current/" },
     mdn: { label: "MDN Web Docs — JavaScript & Web APIs", url: "https://developer.mozilla.org/es/docs/Web/JavaScript" },
     react: { label: "React Official Documentation (react.dev)", url: "https://es.react.dev/learn" },
@@ -21,7 +23,81 @@ window.LearningOS = window.LearningOS || {};
     py: { label: "Python 3 Official Tutorial", url: "https://docs.python.org/es/3/tutorial/" }
   };
 
-  // Especificación detallada por tema: [id, title, duration, rationale, theory, codeSample, badCode, badReason, quizQ, quizOpts, quizAns, miniProject]
+  const GIT_SPECS = [
+    ["git-01", "Fundamentos de Git y Configuración Inicial", 40, "Primer paso obligatorio para respaldar y versionar todos tus proyectos desde el día 1.",
+     "Git es un sistema de control de versiones distribuido que registra cada cambio en tu código. Maneja tres áreas: Directorio de Trabajo (Working Directory), Área de Preparación (Staging/Index) y Repositorio Local (.git).",
+     "git --version\ngit config --global user.name \"Nicolás Acevedo\"\ngit config --global user.email \"tu-correo@ejemplo.com\"\ngit init -b main",
+     "Trabajar sin Git guardando carpetas llamadas proyecto_final, proyecto_final_v2, proyecto_bueno.",
+     "Si algo falla, no puedes comparar líneas cambiadas ni volver atrás de forma segura.",
+     "¿Qué comando inicializa un nuevo repositorio Git local con rama principal 'main'?",
+     ["git init -b main", "git start main", "git create repo"], 0,
+     "Configura tu identidad global de Git en terminal/VS Code e inicializa un repositorio de práctica."],
+
+    ["git-02", "Commits Atómicos, .gitignore e Historial", 45, "Permite guardar puntos de restauración limpios y evitar subir archivos basura o credenciales.",
+     "Cada commit debe representar un cambio lógico completo con un mensaje claro. El archivo .gitignore indica qué carpetas o archivos (como .env, node_modules o respaldos locales) debe ignorar Git.",
+     "git status\ngit add index.html js/app.js\ngit commit -m \"feat: agrega guía de botones y deshacer global\"\ngit log --oneline",
+     "Ejecutar `git add .` y `git commit -m \"cambios\"` subiendo archivos .env con contraseñas.",
+     "Los mensajes genéricos impiden entender el historial y subir secretos expone tus credenciales.",
+     "¿Para qué sirve el archivo .gitignore en la raíz de un proyecto?",
+     ["Indicar qué archivos o carpetas no deben ser rastreados por Git", "Borrar automáticamente archivos antiguos", "Guardar las contraseñas de GitHub"], 0,
+     "Crea un .gitignore adecuado y realiza 3 commits atómicos verificando cada paso con `git status` y `git log --oneline`."],
+
+    ["git-03", "Ramas (Branches) y Fusión (Merge)", 50, "Te permite experimentar con nuevas funciones sin romper la versión estable del proyecto.",
+     "Una rama (branch) es un puntero móvil a una línea de desarrollo independiente. Desarrollas una mejora en una rama secundaria (ej. feat/guia-ayuda) y luego la integras en main mediante git merge.",
+     "git switch -c feat/nueva-funcion\n# ... realizas commits ...\ngit switch main\ngit merge feat/nueva-funcion",
+     "Probar cambios experimentales grandes directamente sobre la rama main en producción.",
+     "Si la prueba queda a medias, dejas roto el proyecto principal.",
+     "¿Qué comando crea y cambia inmediatamente a una nueva rama en Git moderno?",
+     ["git switch -c nombre-rama", "git branch delete nombre-rama", "git merge --new"], 0,
+     "Crea una rama `feat/readme`, edita un archivo, haz commit y fusiónala de vuelta en `main`."],
+
+    ["git-04", "Repositorios Remotos en GitHub (Push y Pull)", 50, "Conecta tu código local con la nube para respaldo permanente y visibilidad profesional.",
+     "GitHub aloja tus repositorios remotos en la nube. Vinculas tu repositorio local mediante `git remote add origin <URL>`, subes cambios con `git push` y descargas actualizaciones con `git pull`.",
+     "git remote add origin https://github.com/acevedoida/mi-proyecto.git\ngit push -u origin main\ngit pull origin main",
+     "Hacer `git push --force` sobre ramas compartidas sin revisar cambios remotos.",
+     "Sobrescribe el historial remoto y puede destruir commits realizados previamente.",
+     "¿Qué hace la bandera `-u` en `git push -u origin main`?",
+     ["Vincula la rama local main con origin/main para futuros push/pull directos", "Borra las ramas remotas antiguas", "Comprime el repositorio en ZIP"], 0,
+     "Crea un repositorio en GitHub, conéctalo a una carpeta local y sube tus primeros commits."],
+
+    ["git-05", "Deshacer Errores en Git sin Perder Trabajo", 50, "Te da tranquilidad total al programar: cualquier error tiene reversa controlada.",
+     "Git ofrece herramientas precisas según el estado del cambio: `git restore <archivo>` descarta cambios no confirmados; `git stash` guarda trabajo temporal sin hacer commit; `git revert <hash>` crea un commit inverso seguro sin reescribir historia pública.",
+     "git stash push -m \"trabajo en progreso\"\ngit stash pop\ngit revert HEAD",
+     "Usar `git reset --hard` sin revisar qué archivos sin guardar vas a destruir.",
+     "`reset --hard` borra permanentemente cambios no confirmados en el directorio de trabajo.",
+     "¿Cuál es la forma más segura de deshacer un commit que ya fue subido a GitHub?",
+     ["git revert <id-commit>", "git reset --hard HEAD~1 && git push -f", "Borrar la carpeta .git"], 0,
+     "Practica guardar cambios temporales con `git stash` y revertir un commit de prueba con `git revert`."],
+
+    ["git-06", "Pull Requests (PR) y Flujo Colaborativo", 45, "Estándar profesional utilizado en equipos de desarrollo y proyectos open-source.",
+     "El flujo GitHub Flow consiste en crear una rama, subirla con push, abrir un Pull Request (PR) describiendo los cambios, revisar el diff línea por línea y aprobar el merge hacia main.",
+     "git push -u origin feat/mejora-ui\n# Luego en GitHub: Compare & Pull Request -> Review -> Merge",
+     "Aprobar Pull Requests sin revisar los archivos modificados (Files changed).",
+     "Pueden colarse errores de sintaxis, conflictos o archivos temporales.",
+     "¿Qué es un Pull Request en GitHub?",
+     ["Una solicitud para revisar y fusionar cambios de una rama hacia otra", "Un comando para descargar Git en Windows", "Una copia privada de la base de datos"], 0,
+     "Abre un Pull Request entre dos ramas de uno de tus repositorios en GitHub y complétalo."],
+
+    ["git-07", "Documentación Profesional con README.md", 50, "Convierte tus repositorios en cartas de presentación listas para reclutadores y docentes.",
+     "Un buen README.md explica qué problema resuelve el proyecto, qué tecnologías utiliza, cómo instalarlo/ejecutarlo localmente y muestra capturas o arquitectura.",
+     "# Nombre del Proyecto\n\n## Descripción\nSistema web...\n\n## Tecnologías\n- HTML5, CSS3, JavaScript\n\n## Ejecución Local\n```bash\npython -m http.server 8080\n```",
+     "Dejar repositorios públicos sin README o con solo el título por defecto.",
+     "Quien visite tu perfil de GitHub no sabrá qué hace el proyecto ni cómo probarlo.",
+     "¿Qué lenguaje de marcado se utiliza para redactar archivos README en GitHub?",
+     ["Markdown (.md)", "XML", "LaTeX puro"], 0,
+     "Redacta o mejora el README.md de un proyecto incluyendo descripción, stack, estructura y pasos de ejecución."],
+
+    ["git-08", "Despliegue Web Gratuito con GitHub Pages", 55, "Publica tus aplicaciones web (como Learning OS o Rueda Libre) en una URL real accesible desde cualquier dispositivo.",
+     "GitHub Pages publica sitios estáticos (HTML, CSS, JS) directamente desde tu rama `main` sin costo de hosting. Cada vez que haces `git push`, la web publicada se actualiza automáticamente.",
+     "# 1. Sube index.html en la raíz del repositorio\n# 2. En GitHub: Settings -> Pages -> Source: Deploy from a branch (main / root)\n# 3. Tu sitio queda vivo en https://usuario.github.io/repositorio/",
+     "Usar rutas absolutas tipo `C:/Users/Nicolas/proyecto/styles.css` en HTML.",
+     "Las rutas locales de Windows fallan en la web; siempre usa rutas relativas como `./css/styles.css`.",
+     "¿Por qué deben usarse rutas relativas (`./css/styles.css`) al desplegar en GitHub Pages?",
+     ["Porque el sitio se sirve bajo una subruta URL del repositorio y no desde el disco C:", "Porque GitHub no soporta archivos CSS", "Para que cargue sin internet"], 0,
+     "Activa GitHub Pages en uno de tus repositorios web y verifica la URL pública desde tu móvil."]
+  ];
+
+  // Especificación detallada por tema BD: [id, title, duration, rationale, theory, codeSample, badCode, badReason, quizQ, quizOpts, quizAns, miniProject]
   const DB_SPECS = [
     ["db-01", "¿Qué es una base de datos?", 45, "Base conceptual indispensable antes de modelar tablas o escribir SQL.",
      "Una base de datos es una colección organizada, persistente y estructurada de datos diseñada para almacenarse, consultarse y actualizarse de forma rápida, segura y sin redundancias innecesarias.",
@@ -252,7 +328,7 @@ window.LearningOS = window.LearningOS || {};
   const OTHER_ROUTES_SPECS = [
     // PYTHON (10)
     {
-      routeId: "python", title: "Ruta Python", priority: 2,
+      routeId: "python", title: "Ruta Python", priority: 3,
       desc: "Automatización, lógica de backend, análisis de datos y APIs con Flask.",
       topics: [
         ["py-01", "Variables", 45, "Almacena datos en memoria con tipado dinámico claro.", "En Python las variables vinculan nombres a objetos (int, float, str, bool) sin declarar tipo explícito, siguiendo convención snake_case.", "nombre_curso = 'Bases de Datos'\nhoras_estudio = 2.5\nactivo = True", "1valor = 100 # nombre empieza con número", "Los identificadores en Python no pueden comenzar con dígitos ni usar palabras reservadas.", "¿Cuál nombre de variable sigue PEP 8 en Python?", ["total_ventas_mes", "TotalVentasMes", "2total"], 0, "Crea un script que calcule horas semanales y mensuales de estudio."],
@@ -269,7 +345,7 @@ window.LearningOS = window.LearningOS || {};
     },
     // JAVASCRIPT (10)
     {
-      routeId: "javascript", title: "Ruta JavaScript", priority: 3,
+      routeId: "javascript", title: "Ruta JavaScript", priority: 4,
       desc: "Interactividad web moderna, manipulación del DOM, asincronía y base para React.",
       topics: [
         ["js-01", "Variables", 40, "Base de memoria y alcance léxico en JavaScript moderno.", "Usa const por defecto para referencias inmutables y let cuando el valor deba reasignarse; evita var por su alcance de función.", "const curso = 'Learning OS';\nlet progreso = 0;", "var total = 10; // hoisting confuso y alcance global/función", "var ignora bloques if/for y puede sobrescribir variables inesperadamente.", "¿Cuál palabra clave debes preferir por defecto en JavaScript moderno?", ["const", "var", "global"], 0, "Declara constantes y variables tipadas lógicamente para el estado de un usuario."],
@@ -286,7 +362,7 @@ window.LearningOS = window.LearningOS || {};
     },
     // REACT (7)
     {
-      routeId: "react", title: "Ruta React", priority: 4,
+      routeId: "react", title: "Ruta React", priority: 5,
       desc: "Interfaces reactivas basadas en componentes para escalar Learning OS V2.",
       topics: [
         ["rc-01", "Componentes", 50, "Divide la interfaz en piezas reutilizables e independientes.", "En React, un componente es una función que empieza en mayúscula y retorna JSX describiendo la UI.", "function KpiCard({ label, value }) {\n  return <div className='kpi-card'><span>{label}</span><strong>{value}</strong></div>;\n}", "Definir componentes con minúscula como `function kpicard()`.", "React interpreta etiquetas en minúscula como elementos HTML nativos, no componentes.", "¿Qué extensión o sintaxis permite escribir etiquetas tipo HTML dentro de JavaScript en React?", ["JSX", "SQLX", "XML-DOM"], 0, "Diseña los componentes Header, Sidebar y KpiCard para Learning OS."],
@@ -300,7 +376,7 @@ window.LearningOS = window.LearningOS || {};
     },
     // DOCKER (7)
     {
-      routeId: "docker", title: "Ruta Docker", priority: 5,
+      routeId: "docker", title: "Ruta Docker", priority: 6,
       desc: "Empaquetado reproducible y despliegue profesional de Flask + PostgreSQL.",
       topics: [
         ["dk-01", "Contenedores", 45, "Ejecuta aplicaciones aisladas sin conflictos de dependencias.", "Un contenedor es una instancia ligera y aislada en ejecución que empaqueta código y librerías compartiendo el kernel del sistema operativo.", "docker run --name pg-estudio -e POSTGRES_PASSWORD=secret -p 5432:5432 -d postgres:17", "Confiar en que los datos dentro de un contenedor efímero sobreviven si lo eliminas sin volumen.", "Al ejecutar `docker rm`, el sistema de archivos interno del contenedor desaparece.", "¿Qué diferencia un contenedor de una máquina virtual tradicional?", ["Comparte el kernel del host y arranca en segundos con mínimo consumo", "Emula un BIOS y hardware completo por cada app", "Solo funciona en Windows"], 0, "Levanta un contenedor de PostgreSQL 17 y conéctate mediante psql."],
@@ -317,6 +393,7 @@ window.LearningOS = window.LearningOS || {};
   function buildTopicObject(routeId, routeTitle, idx, spec) {
     const [id, title, duration, rationale, theory, codeSample, badCode, badReason, quizQ, quizOpts, quizAns, miniProject] = spec;
     const refs = [OFFICIAL_LINKS.sena, OFFICIAL_LINKS.cs50, OFFICIAL_LINKS.fcc];
+    if (routeId === "git-github") refs.unshift(OFFICIAL_LINKS.gh, OFFICIAL_LINKS.gitdoc);
     if (routeId === "databases") refs.unshift(OFFICIAL_LINKS.pg);
     if (routeId === "python") refs.unshift(OFFICIAL_LINKS.py);
     if (routeId === "javascript") refs.unshift(OFFICIAL_LINKS.mdn);
@@ -341,10 +418,10 @@ window.LearningOS = window.LearningOS || {};
       exercises: [
         {
           level: "Básico",
-          prompt: `Aplica los fundamentos de "${title}" construyendo un ejemplo mínimo funcional relacionado con una Biblioteca Digital.`,
+          prompt: `Aplica los fundamentos de "${title}" construyendo un ejemplo mínimo funcional aplicable a tus proyectos de desarrollo.`,
           hint: `Revisa la sintaxis base de ${title} y asegúrate de identificar claramente entradas, reglas y salida esperada.`,
           steps: [
-            `Paso 1: Identifica el objetivo principal de aplicar ${title} en el contexto de Biblioteca Digital.`,
+            `Paso 1: Identifica el objetivo principal de aplicar ${title}.`,
             `Paso 2: Estructura el bloque base siguiendo el patrón estándar mostrado en la teoría.`,
             `Paso 3: Verifica que no existan ambigüedades ni errores de sintaxis.`,
             `Solución Final:\n${codeSample}`
@@ -352,24 +429,24 @@ window.LearningOS = window.LearningOS || {};
         },
         {
           level: "Intermedio",
-          prompt: `Resuelve un caso con restricciones reales usando "${title}" para evitar inconsistencias de datos o fallos en producción.`,
-          hint: `Piensa en qué ocurre cuando hay datos nulos, duplicados o múltiples registros relacionados.`,
+          prompt: `Resuelve un caso con restricciones reales usando "${title}" para evitar inconsistencias o fallos en producción.`,
+          hint: `Piensa en qué ocurre cuando hay conflictos, datos nulos o múltiples cambios relacionados.`,
           steps: [
-            `Paso 1: Analiza los casos borde (valores nulos, duplicados o dependencias).`,
-            `Paso 2: Aplica las reglas y restricciones propias de ${title}.`,
-            `Paso 3: Valida el comportamiento con al menos 3 registros de prueba.`,
-            `Solución Final:\n-- Implementación validada para ${title}\n${codeSample}`
+            `Paso 1: Analiza los casos borde o posibles errores operativos.`,
+            `Paso 2: Aplica las reglas y buenas prácticas propias de ${title}.`,
+            `Paso 3: Valida el comportamiento con una prueba controlada.`,
+            `Solución Final:\n// Implementación validada para ${title}\n${codeSample}`
           ]
         },
         {
           level: "Avanzado",
           prompt: `Optimiza y audita una implementación existente de "${title}" pensando en escalabilidad y mantenimiento profesional.`,
-          hint: `Compara el enfoque ingenuo frente a las buenas prácticas empresariales documentadas en ${refs[0].label}.`,
+          hint: `Compara el enfoque ingenuo frente a las buenas prácticas documentadas en ${refs[0].label}.`,
           steps: [
             `Paso 1: Detecta cuellos de botella o deuda técnica en la solución inicial.`,
             `Paso 2: Refactoriza aplicando estándares profesionales de ${title}.`,
             `Paso 3: Documenta el porqué técnico de la decisión para tu portafolio GitHub.`,
-            `Solución Final:\n-- Versión optimizada de ${title}\n${codeSample}`
+            `Solución Final:\n// Versión optimizada de ${title}\n${codeSample}`
           ]
         }
       ],
@@ -388,10 +465,17 @@ window.LearningOS = window.LearningOS || {};
 
   const ROUTES = [
     {
+      id: "git-github",
+      title: "Git & GitHub (Inicial)",
+      priority: 1,
+      description: "Etapa inicial obligatoria: control de versiones, ramas, pull requests, documentación y despliegue en GitHub Pages.",
+      topics: GIT_SPECS.map((s, i) => buildTopicObject("git-github", "Git & GitHub (Inicial)", i, s))
+    },
+    {
       id: "databases",
       title: "Bases de Datos (Principal)",
-      priority: 1,
-      description: "Ruta prioritaria: fundamentos conceptuales, Modelado ER, Normalización (1FN-3FN), SQL completo y administración PostgreSQL.",
+      priority: 2,
+      description: "Ruta troncal SENA: fundamentos conceptuales, Modelado ER, Normalización (1FN-3FN), SQL completo y PostgreSQL.",
       topics: DB_SPECS.map((s, i) => buildTopicObject("databases", "Bases de Datos (Principal)", i, s))
     },
     ...OTHER_ROUTES_SPECS.map(r => ({

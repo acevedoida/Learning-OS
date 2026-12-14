@@ -6,9 +6,14 @@
 
   let state = StorageRepo.loadState();
   let activeView = "dashboard";
-  let selectedRouteId = "databases";
-  let selectedTopicId = "db-01";
+  let selectedRouteId = "git-github";
+  let selectedTopicId = "git-01";
   let selectedQuarterId = "qp-1";
+
+  // Pila de historial para Deshacer Global (Ctrl+Z / Botón / Toast)
+  const MAX_UNDO = 20;
+  let undoStack = [];
+  let lastActionWasPlanner = false;
 
   // Estado Calendario
   const now = new Date();
@@ -24,9 +29,93 @@
   let pomoIsBreak = false;
   let pomoTimerId = null;
 
-  function persistAndRender() {
+  function cloneState(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function pushUndo(label, isPlanner = false) {
+    undoStack.push({
+      label,
+      snapshot: cloneState(state),
+      isPlanner
+    });
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+    lastActionWasPlanner = isPlanner;
+    updateUndoButtons();
+  }
+
+  function updateUndoButtons() {
+    const globalBtn = document.getElementById("globalUndoBtn");
+    const plannerBtn = document.getElementById("undoPlannerBtn");
+    const hasUndo = undoStack.length > 0;
+    const lastEntry = hasUndo ? undoStack[undoStack.length - 1] : null;
+
+    if (globalBtn) {
+      globalBtn.disabled = !hasUndo;
+      globalBtn.title = hasUndo
+        ? `Deshacer: ${lastEntry.label} (Ctrl + Z)`
+        : "No hay acciones recientes para deshacer";
+    }
+    if (plannerBtn) {
+      plannerBtn.disabled = !hasUndo || !lastActionWasPlanner;
+    }
+  }
+
+  function performUndo() {
+    if (undoStack.length === 0) return;
+    const entry = undoStack.pop();
+    state = entry.snapshot;
+    lastActionWasPlanner = undoStack.length > 0 ? undoStack[undoStack.length - 1].isPlanner : false;
     StorageRepo.saveState(state);
+    updateUndoButtons();
     renderAll();
+    showToast(`↩ Acción revertida: ${entry.label}`, false);
+  }
+
+  function showToast(message, allowUndo = true) {
+    const container = document.getElementById("toastContainer");
+    if (!container) return;
+
+    const toast = document.createElement("div");
+    toast.className = "toast";
+
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = message;
+    toast.appendChild(msgSpan);
+
+    const actions = document.createElement("div");
+    actions.className = "toast-actions";
+
+    if (allowUndo && undoStack.length > 0) {
+      const undoBtn = document.createElement("button");
+      undoBtn.className = "btn btn-sm btn-primary";
+      undoBtn.textContent = "↩ Deshacer";
+      undoBtn.onclick = () => {
+        toast.remove();
+        performUndo();
+      };
+      actions.appendChild(undoBtn);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "btn btn-sm btn-ghost";
+    closeBtn.textContent = "✕";
+    closeBtn.onclick = () => toast.remove();
+    actions.appendChild(closeBtn);
+
+    toast.appendChild(actions);
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      if (toast.parentNode) toast.remove();
+    }, 5500);
+  }
+
+  function persistAndRender(toastMsg = null, allowUndo = true) {
+    StorageRepo.saveState(state);
+    updateUndoButtons();
+    renderAll();
+    if (toastMsg) showToast(toastMsg, allowUndo);
   }
 
   function escapeHTML(str) {
@@ -39,7 +128,7 @@
 
   // NAVEGACIÓN SPA
   const VIEW_META = {
-    dashboard: ["Dashboard Principal", "Prioridad actual: Fundamentos de Bases de Datos & SQL"],
+    dashboard: ["Dashboard Principal", "Etapa inicial: Git & GitHub → Bases de Datos & SQL"],
     routes: ["Rutas de Aprendizaje & Modo Aprendiz", "Teoría, recursos oficiales, ejercicios con pistas, paso a paso, quiz y mini-proyecto"],
     exercises: ["Banco de 300 Ejercicios Prácticos", "100 Bases de Datos • 50 SQL • 50 PostgreSQL • 50 Python • 50 JavaScript"],
     planner: ["Planificador Adaptativo & Metas", "Reorganización inteligente automática ante retrasos"],
@@ -72,8 +161,17 @@
     const completedCount = (state.completedTopics || []).length;
     const generalPct = allTopics.length ? Math.round((completedCount / allTopics.length) * 100) : 0;
 
-    const totalMinutes = (state.pomodoroHistory || []).reduce((acc, s) => acc + Number(s.minutes || 0), 0);
-    const totalHours = (totalMinutes / 60).toFixed(1);
+    const chartMode = state.profile?.chartSyncMode || "pomodoro";
+    const syncSelect = document.getElementById("chartSyncMode");
+    if (syncSelect) syncSelect.value = chartMode;
+
+    const pomoMinutes = (state.pomodoroHistory || []).reduce((acc, s) => acc + Number(s.minutes || 0), 0);
+    const topicMinutes = (state.completedTopics || []).reduce((acc, tid) => {
+      const t = CurriculumData.getTopicById(tid);
+      return acc + (t ? Number(t.duration || 0) : 0);
+    }, 0);
+    const displayMinutes = chartMode === "combined" ? (pomoMinutes + topicMinutes) : pomoMinutes;
+    const totalHours = (displayMinutes / 60).toFixed(1);
 
     const completedQuarterly = ProjectsData.QUARTERLY_PROJECTS.filter(qp => {
       const done = state.quarterlyChecklist?.[qp.id] || [];
@@ -83,7 +181,6 @@
     const streakDays = Engines.GamificationEngine.computeStreakDays(state);
     const overdueTasks = Engines.AdaptivePlannerEngine.detectOverdueTasks(state);
 
-    // Alerta de retraso en topbar y sidebar streak
     document.getElementById("sidebarStreak").textContent = `🔥 ${streakDays} días de racha`;
     const delayBadge = document.getElementById("delayAlertBadge");
     if (overdueTasks.length > 0) {
@@ -93,13 +190,12 @@
       delayBadge.classList.add("hidden");
     }
 
-    // Banner Recomendación Siguiente Tarea
     const rec = Engines.RecommendationEngine.getNextRecommendation(state);
     const recBanner = document.getElementById("recommendationBanner");
     if (rec) {
       const pillsHTML = rec.recentCompleted.length
         ? rec.recentCompleted.map(t => `<span class="badge badge-success">✅ ${escapeHTML(t.title)}</span>`).join("")
-        : `<span class="badge badge-info">🚀 Inicio recomendado de ruta</span>`;
+        : `<span class="badge badge-info">🚀 Etapa inicial recomendada</span>`;
 
       recBanner.innerHTML = `
         <div>
@@ -107,7 +203,7 @@
           <div class="rec-title">▶ Próxima tarea recomendada: ${escapeHTML(rec.topic.title)} <span class="badge badge-primary">${escapeHTML(rec.routeTitle)}</span></div>
           <div class="rec-meta">⏱️ Duración: <strong>${rec.duration} minutos</strong> • 💡 Motivo: ${escapeHTML(rec.reason)}</div>
         </div>
-        <button class="btn btn-primary" id="startRecommendedBtn">Estudiar Ahora en Modo Aprendiz →</button>
+        <button class="btn btn-primary" id="startRecommendedBtn" title="Abre directamente este tema en el Modo Aprendiz">Estudiar Ahora en Modo Aprendiz →</button>
       `;
       document.getElementById("startRecommendedBtn").onclick = () => {
         selectedRouteId = rec.topic.routeId;
@@ -115,10 +211,9 @@
         switchView("routes");
       };
     } else {
-      recBanner.innerHTML = `<div><div class="rec-title">🎉 ¡Felicitaciones Nicolás! Has completado los 59 temas de todas las rutas.</div></div>`;
+      recBanner.innerHTML = `<div><div class="rec-title">🎉 ¡Felicitaciones Nicolás! Has completado los ${allTopics.length} temas de todas las rutas.</div></div>`;
     }
 
-    // KPIs
     document.getElementById("dashboardKpis").innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">Progreso General</div>
@@ -128,7 +223,7 @@
       <div class="kpi-card">
         <div class="kpi-label">Horas Estudiadas</div>
         <div class="kpi-value">${totalHours}h</div>
-        <div class="kpi-sub">${totalMinutes} min registrados en Pomodoro</div>
+        <div class="kpi-sub">${chartMode === "combined" ? `${pomoMinutes}m Pomodoro + ${topicMinutes}m temas` : `${pomoMinutes} min en Pomodoro`}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Proyectos Completados</div>
@@ -152,7 +247,6 @@
       </div>
     `;
 
-    // Gráficas
     const weekly = Engines.AnalyticsEngine.getWeeklySeries(state);
     const monthly = Engines.AnalyticsEngine.getMonthlySeries(state);
     document.getElementById("weeklyHoursTotal").textContent = `${weekly.values.reduce((a, b) => a + b, 0).toFixed(1)}h`;
@@ -165,7 +259,6 @@
       });
     }
 
-    // Avance por Ruta
     const completedSet = new Set(state.completedTopics || []);
     document.getElementById("routeProgressBars").innerHTML = CurriculumData.ROUTES.map(route => {
       const done = route.topics.filter(t => completedSet.has(t.id)).length;
@@ -189,7 +282,7 @@
     const completedSet = new Set(state.completedTopics || []);
 
     document.getElementById("routesTabs").innerHTML = routes.map(r => `
-      <button class="route-tab ${r.id === selectedRouteId ? "active" : ""}" data-route="${r.id}">
+      <button class="route-tab ${r.id === selectedRouteId ? "active" : ""}" data-route="${r.id}" title="Ver temas de ${escapeHTML(r.title)}">
         ${escapeHTML(r.title)}
       </button>
     `).join("");
@@ -215,7 +308,7 @@
     document.getElementById("topicList").innerHTML = currentRoute.topics.map(t => {
       const isDone = completedSet.has(t.id);
       return `
-        <button class="topic-item ${t.id === selectedTopicId ? "active" : ""} ${isDone ? "done" : ""}" data-topic="${t.id}">
+        <button class="topic-item ${t.id === selectedTopicId ? "active" : ""} ${isDone ? "done" : ""}" data-topic="${t.id}" title="Abrir lección: ${escapeHTML(t.title)}">
           <span>${t.order}. ${escapeHTML(t.title)}</span>
           <span>${isDone ? "✅" : `${t.duration}m`}</span>
         </button>
@@ -240,7 +333,7 @@
           <h3 style="margin-top:6px">${escapeHTML(topic.title)}</h3>
           <p class="text-muted">⏱️ Duración estimada: ${topic.duration} min • 🎯 ${escapeHTML(topic.rationale)}</p>
         </div>
-        <button class="btn ${isTopicCompleted ? "btn-secondary" : "btn-primary"}" id="toggleTopicCompleteBtn">
+        <button class="btn ${isTopicCompleted ? "btn-secondary" : "btn-primary"}" id="toggleTopicCompleteBtn" title="Marca o desmarca este tema en tu progreso general">
           ${isTopicCompleted ? "✅ Tema Completado (Desmarcar)" : "✓ Marcar Tema como Completado"}
         </button>
       </div>
@@ -271,8 +364,8 @@
             </div>
             <p>${escapeHTML(ex.prompt)}</p>
             <div class="task-actions">
-              <button class="btn btn-sm btn-ghost toggle-reveal" data-target="hint-${topic.id}-${idx}">💡 Ver / Ocultar Pista</button>
-              <button class="btn btn-sm btn-primary toggle-reveal" data-target="sol-${topic.id}-${idx}">🪜 Ver / Ocultar Solución Paso a Paso</button>
+              <button class="btn btn-sm btn-ghost toggle-reveal" data-target="hint-${topic.id}-${idx}" title="Muestra u oculta una guía sin revelar la respuesta">💡 Ver / Ocultar Pista</button>
+              <button class="btn btn-sm btn-primary toggle-reveal" data-target="sol-${topic.id}-${idx}" title="Despliega el razonamiento y código completo">🪜 Ver / Ocultar Solución Paso a Paso</button>
             </div>
             <div class="hint-box hidden" id="hint-${topic.id}-${idx}">
               <strong>Pista:</strong> ${escapeHTML(ex.hint)}
@@ -294,7 +387,10 @@
       </div>
 
       <div class="apprentice-section">
-        <h4>5. 📝 Autoevaluación Rápida (Quiz)</h4>
+        <div class="card-header" style="margin-bottom:8px">
+          <h4 style="margin-bottom:0">5. 📝 Autoevaluación Rápida (Quiz)</h4>
+          <button class="btn btn-sm btn-ghost" id="resetQuizBtn" title="Limpia la respuesta seleccionada para volver a intentarlo">↺ Reiniciar Quiz</button>
+        </div>
         <p><strong>${escapeHTML(topic.quiz.question)}</strong></p>
         <div id="quizOptionsBox">
           ${topic.quiz.options.map((opt, idx) => `
@@ -313,11 +409,21 @@
     `;
 
     document.getElementById("toggleTopicCompleteBtn").onclick = () => {
+      pushUndo(`Tema "${topic.title}"`);
       const set = new Set(state.completedTopics || []);
-      if (set.has(topic.id)) set.delete(topic.id);
-      else set.add(topic.id);
+      state.topicCompletionDates = state.topicCompletionDates || {};
+      let msg = "";
+      if (set.has(topic.id)) {
+        set.delete(topic.id);
+        delete state.topicCompletionDates[topic.id];
+        msg = `Tema desmarcado: ${topic.title}`;
+      } else {
+        set.add(topic.id);
+        state.topicCompletionDates[topic.id] = StorageRepo.todayISO(0);
+        msg = `✅ Tema completado: ${topic.title}`;
+      }
       state.completedTopics = Array.from(set);
-      persistAndRender();
+      persistAndRender(msg);
     };
 
     workspace.querySelectorAll(".toggle-reveal").forEach(btn => {
@@ -325,6 +431,11 @@
         document.getElementById(btn.dataset.target)?.classList.toggle("hidden");
       };
     });
+
+    document.getElementById("resetQuizBtn").onclick = () => {
+      workspace.querySelectorAll(".quiz-option").forEach(b => b.classList.remove("correct", "wrong"));
+      document.getElementById("quizFeedback").textContent = "";
+    };
 
     workspace.querySelectorAll(".quiz-option").forEach(btn => {
       btn.onclick = () => {
@@ -341,7 +452,7 @@
           state.quizScores[topic.id] = 100;
           StorageRepo.saveState(state);
         } else {
-          fb.innerHTML = `<span class="badge badge-danger">❌ Revisa la opción resaltada en verde y vuelve a leer la teoría arriba.</span>`;
+          fb.innerHTML = `<span class="badge badge-danger">❌ Revisa la opción resaltada en verde o pulsa "Reiniciar Quiz".</span>`;
         }
       };
     });
@@ -371,7 +482,6 @@
       <span>Resueltos totales: <strong>${solvedSet.size}</strong></span>
     `;
 
-    // Renderizar primeros 40 filtrados para rendimiento instantáneo y fluidez 60fps
     const visibleSlice = filtered.slice(0, 40);
     document.getElementById("exercisesContainer").innerHTML = visibleSlice.map(ex => {
       const isSolved = solvedSet.has(ex.id);
@@ -383,16 +493,16 @@
               <span class="badge ${ex.difficulty === "Básico" ? "badge-success" : ex.difficulty === "Intermedio" ? "badge-warning" : "badge-danger"}">${escapeHTML(ex.difficulty)}</span>
               <span class="text-muted"> • ${escapeHTML(ex.topic)}</span>
             </div>
-            <button class="btn btn-sm ${isSolved ? "btn-secondary" : "btn-ghost"} toggle-ex-solved" data-exid="${ex.id}">
+            <button class="btn btn-sm ${isSolved ? "btn-secondary" : "btn-ghost"} toggle-ex-solved" data-exid="${ex.id}" title="Alterna el estado resuelto de este ejercicio">
               ${isSolved ? "✅ Resuelto" : "Marcar Resuelto"}
             </button>
           </div>
           <p>${escapeHTML(ex.statement)}</p>
           <div class="task-actions">
-            <button class="btn btn-sm btn-ghost ex-toggle" data-target="ex-hint-${ex.id}">💡 Pista</button>
-            <button class="btn btn-sm btn-ghost ex-toggle" data-target="ex-steps-${ex.id}">🪜 Solución Paso a Paso</button>
-            <button class="btn btn-sm btn-primary ex-toggle" data-target="ex-sol-${ex.id}">💻 Solución Final</button>
-            <button class="btn btn-sm btn-danger ex-toggle" data-target="ex-err-${ex.id}">⚠️ Error Común</button>
+            <button class="btn btn-sm btn-ghost ex-toggle" data-target="ex-hint-${ex.id}" title="Muestra una pista clave">💡 Pista</button>
+            <button class="btn btn-sm btn-ghost ex-toggle" data-target="ex-steps-${ex.id}" title="Muestra el paso a paso">🪜 Solución Paso a Paso</button>
+            <button class="btn btn-sm btn-primary ex-toggle" data-target="ex-sol-${ex.id}" title="Muestra el código final">💻 Solución Final</button>
+            <button class="btn btn-sm btn-danger ex-toggle" data-target="ex-err-${ex.id}" title="Muestra un antipatrón frecuente">⚠️ Error Común</button>
           </div>
           <div class="hint-box hidden" id="ex-hint-${ex.id}">${escapeHTML(ex.hint)}</div>
           <div class="hidden mt-12" id="ex-steps-${ex.id}">
@@ -415,12 +525,19 @@
 
     document.querySelectorAll(".toggle-ex-solved").forEach(btn => {
       btn.onclick = () => {
-        const set = new Set(state.solvedExercises || []);
         const id = btn.dataset.exid;
-        if (set.has(id)) set.delete(id);
-        else set.add(id);
+        pushUndo(`Ejercicio ${id}`);
+        const set = new Set(state.solvedExercises || []);
+        let msg = "";
+        if (set.has(id)) {
+          set.delete(id);
+          msg = `Ejercicio marcado como pendiente (${id})`;
+        } else {
+          set.add(id);
+          msg = `✅ Ejercicio resuelto (${id})`;
+        }
         state.solvedExercises = Array.from(set);
-        persistAndRender();
+        persistAndRender(msg);
       };
     });
   }
@@ -434,6 +551,7 @@
       <div>Tareas actualmente vencidas: <strong>${overdue.length}</strong></div>
       ${lastReport ? `<div class="mt-12">Última reorganización: ${escapeHTML(lastReport.message)}</div>` : ""}
     `;
+    updateUndoButtons();
 
     const scopes = [
       ["daily", "📅 Metas Diarias"],
@@ -448,7 +566,7 @@
         <div class="card">
           <div class="card-header">
             <h4>${label}</h4>
-            <button class="btn btn-sm btn-ghost add-goal-btn" data-scope="${key}">+ Meta</button>
+            <button class="btn btn-sm btn-ghost add-goal-btn" data-scope="${key}" title="Agrega una nueva meta en esta categoría">+ Meta</button>
           </div>
           <div>
             ${items.map(g => `
@@ -457,7 +575,7 @@
                   <input type="checkbox" class="toggle-goal-chk" data-scope="${key}" data-gid="${g.id}" ${g.done ? "checked" : ""} />
                   <span style="${g.done ? "text-decoration:line-through;opacity:0.65" : ""}">${escapeHTML(g.text)}</span>
                 </label>
-                <button class="btn btn-sm btn-ghost del-goal-btn" data-scope="${key}" data-gid="${g.id}">✕</button>
+                <button class="btn btn-sm btn-ghost del-goal-btn" data-scope="${key}" data-gid="${g.id}" title="Eliminar meta">✕</button>
               </div>
             `).join("")}
           </div>
@@ -467,17 +585,19 @@
 
     document.querySelectorAll(".toggle-goal-chk").forEach(chk => {
       chk.onchange = () => {
+        pushUndo("Cambio en meta");
         const list = state.goals[chk.dataset.scope];
         const target = list.find(x => x.id === chk.dataset.gid);
         if (target) target.done = chk.checked;
-        persistAndRender();
+        persistAndRender(chk.checked ? "✅ Meta cumplida" : "Meta reabierta");
       };
     });
 
     document.querySelectorAll(".del-goal-btn").forEach(btn => {
       btn.onclick = () => {
+        pushUndo("Eliminar meta");
         state.goals[btn.dataset.scope] = state.goals[btn.dataset.scope].filter(x => x.id !== btn.dataset.gid);
-        persistAndRender();
+        persistAndRender("Meta eliminada");
       };
     });
 
@@ -485,8 +605,9 @@
       btn.onclick = () => {
         const text = prompt("Escribe tu nueva meta:");
         if (text && text.trim()) {
+          pushUndo("Agregar meta");
           state.goals[btn.dataset.scope].push({ id: `g-${Date.now()}`, text: text.trim(), done: false });
-          persistAndRender();
+          persistAndRender("Meta agregada");
         }
       };
     });
@@ -530,7 +651,6 @@
       };
     });
 
-    // Lista lateral según filtro
     let tasksToShow = [];
     if (calFilter === "OVERDUE") {
       document.getElementById("selectedDayTitle").textContent = "⚠️ Todas las Tareas Vencidas";
@@ -554,10 +674,10 @@
               </div>
               <div class="text-muted">📅 ${t.date} • Prioridad: ${escapeHTML(t.priority)} ${t.notes ? `• ${escapeHTML(t.notes)}` : ""}</div>
               <div class="task-actions">
-                <button class="btn btn-sm btn-secondary tsk-toggle" data-id="${t.id}">${t.status === "completed" ? "↺ Reabrir" : "✓ Completar"}</button>
-                <button class="btn btn-sm btn-ghost tsk-postpone" data-id="${t.id}">⏭️ Posponer +1d</button>
-                <button class="btn btn-sm btn-ghost tsk-edit" data-id="${t.id}">✏️ Editar</button>
-                <button class="btn btn-sm btn-danger tsk-del" data-id="${t.id}">🗑️ Eliminar</button>
+                <button class="btn btn-sm btn-secondary tsk-toggle" data-id="${t.id}" title="Marca como completada o reabre la tarea">${t.status === "completed" ? "↺ Reabrir" : "✓ Completar"}</button>
+                <button class="btn btn-sm btn-ghost tsk-postpone" data-id="${t.id}" title="Mueve esta tarea para el día siguiente">⏭️ Posponer +1d</button>
+                <button class="btn btn-sm btn-ghost tsk-edit" data-id="${t.id}" title="Modifica título, fecha o duración">✏️ Editar</button>
+                <button class="btn btn-sm btn-danger tsk-del" data-id="${t.id}" title="Elimina esta tarea del calendario">🗑️ Eliminar</button>
               </div>
             </div>
           `;
@@ -567,16 +687,20 @@
     document.querySelectorAll(".tsk-toggle").forEach(btn => {
       btn.onclick = () => {
         const t = state.tasks.find(x => x.id === btn.dataset.id);
-        if (t) t.status = t.status === "completed" ? "pending" : "completed";
-        persistAndRender();
+        if (!t) return;
+        pushUndo(`Tarea "${t.title}"`);
+        t.status = t.status === "completed" ? "pending" : "completed";
+        persistAndRender(t.status === "completed" ? "✅ Tarea completada" : "Tarea reabierta");
       };
     });
 
     document.querySelectorAll(".tsk-postpone").forEach(btn => {
       btn.onclick = () => {
         const t = state.tasks.find(x => x.id === btn.dataset.id);
-        if (t) t.date = Engines.addDaysISO(t.date, 1);
-        persistAndRender();
+        if (!t) return;
+        pushUndo(`Posponer "${t.title}"`);
+        t.date = Engines.addDaysISO(t.date, 1);
+        persistAndRender(`⏭️ Tarea movida al ${t.date}`);
       };
     });
 
@@ -586,8 +710,10 @@
 
     document.querySelectorAll(".tsk-del").forEach(btn => {
       btn.onclick = () => {
+        const t = state.tasks.find(x => x.id === btn.dataset.id);
+        pushUndo(`Eliminar "${t?.title || "tarea"}"`);
         state.tasks = state.tasks.filter(x => x.id !== btn.dataset.id);
-        persistAndRender();
+        persistAndRender("🗑️ Tarea eliminada");
       };
     });
   }
@@ -658,12 +784,13 @@
 
     document.querySelectorAll(".qp-check").forEach(chk => {
       chk.onchange = () => {
+        pushUndo(`Checklist ${qp.title}`);
         const idx = Number(chk.dataset.idx);
         const set = new Set(state.quarterlyChecklist?.[qp.id] || []);
         if (chk.checked) set.add(idx);
         else set.delete(idx);
         state.quarterlyChecklist[qp.id] = Array.from(set);
-        persistAndRender();
+        persistAndRender("Checklist actualizado");
       };
     });
   }
@@ -671,23 +798,25 @@
   // RENDER 7: PORTAFOLIO GITHUB
   function renderPortfolio() {
     const items = state.portfolio || [];
-    document.getElementById("portfolioGrid").innerHTML = items.map(p => `
-      <div class="card">
-        ${p.screenshot ? `<img src="${escapeHTML(p.screenshot)}" alt="${escapeHTML(p.title)}" class="portfolio-img" />` : ""}
-        <h3>${escapeHTML(p.title)}</h3>
-        <p class="text-muted mt-12">${escapeHTML(p.description)}</p>
-        <div class="tech-tags">
-          ${(p.technologies || []).map(t => `<span class="badge badge-primary">${escapeHTML(t)}</span>`).join("")}
+    document.getElementById("portfolioGrid").innerHTML = items.length
+      ? items.map(p => `
+        <div class="card">
+          ${p.screenshot ? `<img src="${escapeHTML(p.screenshot)}" alt="${escapeHTML(p.title)}" class="portfolio-img" />` : ""}
+          <h3>${escapeHTML(p.title)}</h3>
+          <p class="text-muted mt-12">${escapeHTML(p.description)}</p>
+          <div class="tech-tags">
+            ${(p.technologies || []).map(t => `<span class="badge badge-primary">${escapeHTML(t)}</span>`).join("")}
+          </div>
+          <p class="mt-12" style="font-size:0.86rem"><strong>💡 Aprendizajes:</strong> ${escapeHTML(p.learnings)}</p>
+          <div class="task-actions mt-16">
+            ${p.repoUrl ? `<a href="${escapeHTML(p.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" title="Abrir repositorio en GitHub">GitHub Repo ↗</a>` : ""}
+            ${p.videoUrl ? `<a href="${escapeHTML(p.videoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Ver demostración en video">Video Demo ↗</a>` : ""}
+            <button class="btn btn-sm btn-ghost copy-readme-btn" data-id="${p.id}" title="Copia una plantilla Markdown lista para tu README.md">📄 Copiar README.md</button>
+            <button class="btn btn-sm btn-danger del-port-btn" data-id="${p.id}" title="Elimina este proyecto del portafolio">Eliminar</button>
+          </div>
         </div>
-        <p class="mt-12" style="font-size:0.86rem"><strong>💡 Aprendizajes:</strong> ${escapeHTML(p.learnings)}</p>
-        <div class="task-actions mt-16">
-          ${p.repoUrl ? `<a href="${escapeHTML(p.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">GitHub Repo ↗</a>` : ""}
-          ${p.videoUrl ? `<a href="${escapeHTML(p.videoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">Video Demo ↗</a>` : ""}
-          <button class="btn btn-sm btn-ghost copy-readme-btn" data-id="${p.id}">📄 Copiar README.md</button>
-          <button class="btn btn-sm btn-danger del-port-btn" data-id="${p.id}">Eliminar</button>
-        </div>
-      </div>
-    `).join("");
+      `).join("")
+      : `<div class="card"><p class="text-muted">Aún no has registrado proyectos en tu portafolio. Haz clic en <strong>"+ Agregar Proyecto"</strong> cuando subas tu primer repositorio a GitHub.</p></div>`;
 
     document.querySelectorAll(".copy-readme-btn").forEach(btn => {
       btn.onclick = () => {
@@ -695,14 +824,16 @@
         if (!p) return;
         const md = `# ${p.title}\n\n## Descripción\n${p.description}\n\n## Tecnologías Utilizadas\n${p.technologies.map(t => `- ${t}`).join("\n")}\n\n## Aprendizajes Técnicos Clave\n${p.learnings}\n\n## Enlaces\n- Repositorio: ${p.repoUrl || "N/A"}\n- Demo: ${p.videoUrl || "N/A"}\n`;
         navigator.clipboard?.writeText(md);
-        alert("Plantilla README.md copiada al portapapeles para tu repositorio GitHub.");
+        showToast("📄 Plantilla README.md copiada al portapapeles", false);
       };
     });
 
     document.querySelectorAll(".del-port-btn").forEach(btn => {
       btn.onclick = () => {
+        const p = state.portfolio.find(x => x.id === btn.dataset.id);
+        pushUndo(`Eliminar proyecto "${p?.title || ""}"`);
         state.portfolio = state.portfolio.filter(x => x.id !== btn.dataset.id);
-        persistAndRender();
+        persistAndRender("🗑️ Proyecto eliminado del portafolio");
       };
     });
   }
@@ -715,44 +846,81 @@
     document.getElementById("pomoPhaseLabel").textContent = pomoIsBreak ? "DESCANSO ACTIVO" : "SESIÓN DE ESTUDIO";
   }
 
+  function populateTopicSelect(selectEl) {
+    if (!selectEl || selectEl.options.length > 0) return;
+    CurriculumData.getAllTopics().forEach(t => {
+      const opt = document.createElement("option");
+      opt.value = t.id;
+      opt.textContent = `[${t.routeTitle}] ${t.order}. ${t.title}`;
+      selectEl.appendChild(opt);
+    });
+  }
+
   function renderPomodoro() {
-    const select = document.getElementById("pomoTopicSelect");
-    if (select.options.length === 0) {
-      CurriculumData.getAllTopics().forEach(t => {
-        const opt = document.createElement("option");
-        opt.value = t.id;
-        opt.textContent = `[${t.routeTitle}] ${t.order}. ${t.title}`;
-        select.appendChild(opt);
-      });
-    }
+    populateTopicSelect(document.getElementById("pomoTopicSelect"));
     updateClockDisplay();
 
     const history = state.pomodoroHistory || [];
     const totalMins = history.reduce((acc, h) => acc + Number(h.minutes || 0), 0);
     document.getElementById("pomoTotalMinutesBadge").textContent = `${totalMins} min (${(totalMins / 60).toFixed(1)}h)`;
 
-    document.getElementById("pomoHistoryList").innerHTML = history.slice().reverse().map(h => `
-      <div class="history-item">
-        <div>
-          <strong>${escapeHTML(h.topicTitle)}</strong>
-          <div class="text-muted">${escapeHTML(h.route)} • ${h.date}</div>
+    document.getElementById("pomoHistoryList").innerHTML = history.length
+      ? history.slice().reverse().map(h => `
+        <div class="history-item">
+          <div>
+            <strong>${escapeHTML(h.topicTitle)}</strong>
+            <div class="text-muted">${escapeHTML(h.route)} • ${h.date}</div>
+          </div>
+          <div class="history-item-actions">
+            <span class="badge badge-success">+${h.minutes} min</span>
+            <button class="btn btn-sm btn-ghost edit-pomo-btn" data-id="${h.id}" title="Editar fecha, tema o minutos de esta sesión">✏️</button>
+            <button class="btn btn-sm btn-danger del-pomo-btn" data-id="${h.id}" title="Eliminar esta sesión del historial">🗑️</button>
+          </div>
         </div>
-        <span class="badge badge-success">+${h.minutes} min</span>
-      </div>
-    `).join("");
+      `).join("")
+      : `<p class="text-muted">No hay sesiones registradas todavía. Inicia el temporizador o usa "+ Manual".</p>`;
+
+    document.querySelectorAll(".edit-pomo-btn").forEach(btn => {
+      btn.onclick = () => {
+        const item = state.pomodoroHistory.find(x => x.id === btn.dataset.id);
+        if (item) openManualPomoModal(item);
+      };
+    });
+
+    document.querySelectorAll(".del-pomo-btn").forEach(btn => {
+      btn.onclick = () => {
+        const item = state.pomodoroHistory.find(x => x.id === btn.dataset.id);
+        pushUndo(`Eliminar sesión (${item?.minutes || 0}m)`);
+        state.pomodoroHistory = state.pomodoroHistory.filter(x => x.id !== btn.dataset.id);
+        persistAndRender("🗑️ Sesión Pomodoro eliminada");
+      };
+    });
   }
 
   function recordPomodoroSession(minutes) {
     const topicId = document.getElementById("pomoTopicSelect").value;
-    const topic = CurriculumData.getTopicById(topicId) || { title: "Estudio General", routeTitle: "Bases de Datos" };
+    const topic = CurriculumData.getTopicById(topicId) || { title: "Estudio General", routeTitle: "Git & GitHub" };
+    pushUndo(`Sesión Pomodoro (+${minutes}m)`);
     state.pomodoroHistory.push({
       id: `pom-${Date.now()}`,
+      topicId: topic.id || "",
       date: StorageRepo.todayISO(0),
       topicTitle: topic.title,
       route: topic.routeTitle,
       minutes: Number(minutes)
     });
-    persistAndRender();
+    persistAndRender(`⏱️ Sesión registrada: +${minutes} min`);
+  }
+
+  function openManualPomoModal(session = null) {
+    const topicSelect = document.getElementById("manualPomoTopicInput");
+    populateTopicSelect(topicSelect);
+    document.getElementById("manualPomoModalTitle").textContent = session ? "Editar Sesión de Estudio" : "Registrar Sesión Manual";
+    document.getElementById("manualPomoIdInput").value = session ? session.id : "";
+    if (session?.topicId) topicSelect.value = session.topicId;
+    document.getElementById("manualPomoDateInput").value = session ? session.date : StorageRepo.todayISO(0);
+    document.getElementById("manualPomoMinutesInput").value = session ? session.minutes : 45;
+    document.getElementById("manualPomoModal").classList.remove("hidden");
   }
 
   // RENDER 9: LOGROS Y RECURSOS
@@ -781,6 +949,91 @@
     `).join("");
   }
 
+  // RENDER GUÍA DE BOTONES Y MÓDULOS (❓ GUÍA)
+  const HELP_CATALOG = [
+    {
+      group: "Barra Superior y Control Global",
+      items: [
+        ["↩ Deshacer (Ctrl + Z)", "Revierte hasta las últimas 20 acciones (temas, ejercicios, tareas, metas, sesiones o cambios del planificador). También aparece en los avisos flotantes inferiores."],
+        ["▶ Iniciar Pomodoro", "Acceso directo desde cualquier pantalla hacia el temporizador de enfoque."],
+        ["⚠️ Retraso detectado", "Indicador automático que aparece si tienes tareas pendientes con fecha anterior a hoy."]
+      ]
+    },
+    {
+      group: "Barra Lateral — Herramientas de Sistema",
+      items: [
+        ["🌓 Tema", "Alterna instantáneamente entre el modo oscuro (Deep Focus) y el modo claro."],
+        ["💾 Backup", "Descarga un archivo .json con todo tu progreso, historial Pomodoro, tareas y portafolio."],
+        ["📂 Restaurar", "Carga un archivo .json previamente exportado y reemplaza el estado local."],
+        ["🛠️ Datos", "Permite eliminar registros ficticios de demostración heredados, sincronizar métricas o reiniciar de fábrica."],
+        ["❓ Guía", "Abre este manual de referencia rápida de todos los módulos y botones."]
+      ]
+    },
+    {
+      group: "Dashboard & Rutas (Modo Aprendiz)",
+      items: [
+        ["Sincronización de Gráficas", "Alterna las barras semanales y mensuales entre 'Solo Sesiones Pomodoro' o 'Pomodoro + Temas Completados'."],
+        ["Estudiar Ahora en Modo Aprendiz →", "Te lleva directamente al siguiente tema recomendado según el orden de prioridad (Git & GitHub → Bases de Datos → Python → JS → React → Docker)."],
+        ["✓ Marcar Tema como Completado", "Registra el tema como finalizado, actualiza el porcentaje de la ruta y guarda la fecha local."],
+        ["💡 Pista / 🪜 Solución Paso a Paso", "Despliega ayudas progresivas en cada ejercicio sin bloquear tu aprendizaje."],
+        ["↺ Reiniciar Quiz", "Limpia las opciones marcadas en la autoevaluación para volver a intentarla."]
+      ]
+    },
+    {
+      group: "Planificador Adaptativo & Calendario",
+      items: [
+        ["⚡ Reorganizar por Atraso (N días)", "Desplaza tus tareas pendientes N días hacia adelante distribuyendo la carga para no saturar un mismo día."],
+        ["🔄 Reprogramar Vencidas Hoy", "Toma únicamente las tareas vencidas y las reparte una por día empezando desde hoy."],
+        ["↩ Deshacer Cambio", "Revierte la última reorganización ejecutada en el planificador."],
+        ["+ Nueva Tarea / ⏭️ Posponer +1d", "Crea tareas programadas en el calendario o mueve una tarea puntual al día siguiente."]
+      ]
+    },
+    {
+      group: "Pomodoro & Portafolio GitHub",
+      items: [
+        ["25/5, 50/10, ⚙️ Personalizado", "Configura la duración de estudio y descanso del temporizador."],
+        ["✓ Registrar Sesión / + Manual", "Guarda inmediatamente una sesión completada o registra minutos estudiados fuera del reloj."],
+        ["✏️ / 🗑️ en Historial Pomodoro", "Edita los minutos, fecha o tema de una sesión ya guardada, o elimínala si fue un error."],
+        ["📄 Copiar README.md", "Genera y copia al portapapeles una plantilla Markdown estructurada lista para pegar en tu repositorio GitHub."]
+      ]
+    }
+  ];
+
+  function renderHelpModal(filterText = "") {
+    const q = filterText.trim().toLowerCase();
+    const container = document.getElementById("helpSectionsContainer");
+    if (!container) return;
+
+    const filteredGroups = HELP_CATALOG.map(g => ({
+      group: g.group,
+      items: g.items.filter(([btn, desc]) =>
+        !q || g.group.toLowerCase().includes(q) || btn.toLowerCase().includes(q) || desc.toLowerCase().includes(q)
+      )
+    })).filter(g => g.items.length > 0);
+
+    container.innerHTML = filteredGroups.length
+      ? filteredGroups.map(g => `
+        <div class="help-group">
+          <h4>${escapeHTML(g.group)}</h4>
+          ${g.items.map(([btn, desc]) => `
+            <div class="help-item">
+              <span class="help-btn-tag">${escapeHTML(btn)}</span>
+              <span style="flex:1">${escapeHTML(desc)}</span>
+            </div>
+          `).join("")}
+        </div>
+      `).join("")
+      : `<p class="text-muted">No se encontraron botones o módulos que coincidan con "${escapeHTML(filterText)}".</p>`;
+  }
+
+  function applyHelpTooltips() {
+    document.querySelectorAll("[data-help]").forEach(el => {
+      if (!el.getAttribute("title")) {
+        el.setAttribute("title", el.getAttribute("data-help"));
+      }
+    });
+  }
+
   function renderAll() {
     renderDashboard();
     if (activeView === "routes") renderRoutesAndApprentice();
@@ -791,6 +1044,7 @@
     if (activeView === "portfolio") renderPortfolio();
     if (activeView === "pomodoro") renderPomodoro();
     if (activeView === "achievements") renderAchievementsAndResources();
+    applyHelpTooltips();
   }
 
   // MODALES Y EVENTOS GLOBALES
@@ -798,7 +1052,7 @@
     document.getElementById("taskModalTitle").textContent = task ? "Editar Tarea" : "Nueva Tarea";
     document.getElementById("taskIdInput").value = task ? task.id : "";
     document.getElementById("taskTitleInput").value = task ? task.title : "";
-    document.getElementById("taskRouteInput").value = task ? task.route : "Bases de Datos";
+    document.getElementById("taskRouteInput").value = task ? task.route : "Git & GitHub";
     document.getElementById("taskDateInput").value = task ? task.date : selectedDayISO;
     document.getElementById("taskDurationInput").value = task ? task.duration : 60;
     document.getElementById("taskPriorityInput").value = task ? task.priority : "Alta";
@@ -815,25 +1069,102 @@
       document.getElementById("sidebar").classList.toggle("open");
     };
 
+    // Deshacer Global y atajo Ctrl+Z
+    document.getElementById("globalUndoBtn").onclick = performUndo;
+    document.getElementById("undoPlannerBtn").onclick = performUndo;
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        const isEditable = tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable;
+        if (!isEditable && undoStack.length > 0) {
+          e.preventDefault();
+          performUndo();
+        }
+      }
+    });
+
     document.getElementById("toggleThemeBtn").onclick = () => {
       state.profile.theme = state.profile.theme === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", state.profile.theme);
       StorageRepo.saveState(state);
+      showToast(`Tema cambiado a modo ${state.profile.theme === "dark" ? "oscuro" : "claro"}`, false);
     };
 
-    document.getElementById("exportBackupBtn").onclick = () => StorageRepo.exportJSON(state);
+    document.getElementById("exportBackupBtn").onclick = () => {
+      StorageRepo.exportJSON(state);
+      showToast("💾 Respaldo JSON descargado", false);
+    };
+
     document.getElementById("importBackupInput").onchange = (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       StorageRepo.importJSON(file, (err, loaded) => {
-        if (err) return alert(err.message);
+        if (err) return showToast(`❌ ${err.message}`, false);
+        pushUndo("Importar respaldo JSON");
         state = loaded;
+        document.documentElement.setAttribute("data-theme", state.profile.theme || "dark");
         renderAll();
-        alert("Respaldo restaurado exitosamente.");
+        showToast("📂 Respaldo restaurado exitosamente");
       });
     };
 
+    // Modal Gestión de Datos (🛠️ Datos)
+    document.getElementById("openDataModalBtn").onclick = () => {
+      document.getElementById("dataManagerModal").classList.remove("hidden");
+    };
+    document.getElementById("closeDataModalBtn").onclick = () => {
+      document.getElementById("dataManagerModal").classList.add("hidden");
+    };
+
+    document.getElementById("cleanMockDataBtn").onclick = () => {
+      pushUndo("Limpiar datos ficticios heredados");
+      const removed = StorageRepo.cleanLegacyMockData(state);
+      document.getElementById("dataManagerModal").classList.add("hidden");
+      if (removed > 0) {
+        persistAndRender(`🧹 Se eliminaron ${removed} registro(s) de prueba`);
+      } else {
+        undoStack.pop();
+        updateUndoButtons();
+        showToast("✓ No se encontraron datos ficticios pendientes", false);
+      }
+    };
+
+    document.getElementById("recalcMetricsBtn").onclick = () => {
+      StorageRepo.saveState(state);
+      renderAll();
+      document.getElementById("dataManagerModal").classList.add("hidden");
+      showToast("🔄 Métricas y almacenamiento sincronizados", false);
+    };
+
+    document.getElementById("factoryResetBtn").onclick = () => {
+      if (!confirm("¿Seguro que deseas borrar todo tu progreso local y reiniciar Learning OS desde cero?")) return;
+      pushUndo("Reinicio completo de fábrica");
+      state = StorageRepo.createDefaultState();
+      document.getElementById("dataManagerModal").classList.add("hidden");
+      persistAndRender("⚠️ Estado reiniciado desde cero");
+    };
+
+    // Modal Guía de Botones (❓ Guía)
+    document.getElementById("openHelpModalBtn").onclick = () => {
+      document.getElementById("helpSearchInput").value = "";
+      renderHelpModal("");
+      document.getElementById("helpModal").classList.remove("hidden");
+    };
+    document.getElementById("closeHelpModalBtn").onclick = () => {
+      document.getElementById("helpModal").classList.add("hidden");
+    };
+    document.getElementById("helpSearchInput").oninput = (e) => {
+      renderHelpModal(e.target.value);
+    };
+
     document.getElementById("quickPomodoroBtn").onclick = () => switchView("pomodoro");
+
+    // Selector sincronización gráficas Dashboard
+    document.getElementById("chartSyncMode").onchange = (e) => {
+      state.profile.chartSyncMode = e.target.value;
+      persistAndRender("Vista de gráficas actualizada", false);
+    };
 
     // Filtros Banco de Ejercicios
     ["exCategoryFilter", "exDifficultyFilter", "exStatusFilter"].forEach(id => {
@@ -844,15 +1175,15 @@
     // Planificador Adaptativo
     document.getElementById("simulateDelayBtn").onclick = () => {
       const days = document.getElementById("delayDaysInput").value;
+      pushUndo(`Reorganizar atraso (${days}d)`, true);
       const report = Engines.AdaptivePlannerEngine.reorganizeByDelay(state, days);
-      persistAndRender();
-      alert(report.message);
+      persistAndRender(`⚡ ${report.movedCount} tareas reorganizadas`);
     };
 
     document.getElementById("autoFixOverdueBtn").onclick = () => {
+      pushUndo("Reprogramar tareas vencidas", true);
       const moved = Engines.AdaptivePlannerEngine.rescheduleOverdueFromToday(state);
-      persistAndRender();
-      alert(`Se reprogramaron ${moved} tareas vencidas distribuyéndolas desde hoy.`);
+      persistAndRender(`🔄 ${moved} tarea(s) vencida(s) reprogramada(s)`);
     };
 
     // Calendario
@@ -882,6 +1213,7 @@
     document.getElementById("taskForm").onsubmit = (e) => {
       e.preventDefault();
       const id = document.getElementById("taskIdInput").value;
+      pushUndo(id ? "Editar tarea" : "Crear tarea");
       const payload = {
         id: id || `tsk-${Date.now()}`,
         title: document.getElementById("taskTitleInput").value.trim(),
@@ -894,13 +1226,15 @@
       };
       if (id) {
         const idx = state.tasks.findIndex(t => t.id === id);
-        if (idx >= 0) payload.status = state.tasks[idx].status;
-        state.tasks[idx] = payload;
+        if (idx >= 0) {
+          payload.status = state.tasks[idx].status;
+          state.tasks[idx] = payload;
+        }
       } else {
         state.tasks.push(payload);
       }
       document.getElementById("taskModal").classList.add("hidden");
-      persistAndRender();
+      persistAndRender(id ? "✏️ Tarea actualizada" : "✅ Tarea creada");
     };
 
     // Portafolio Modal
@@ -922,9 +1256,11 @@
 
     document.getElementById("portfolioForm").onsubmit = (e) => {
       e.preventDefault();
+      const title = document.getElementById("portTitleInput").value.trim();
+      pushUndo(`Agregar proyecto "${title}"`);
       state.portfolio.push({
         id: `port-${Date.now()}`,
-        title: document.getElementById("portTitleInput").value.trim(),
+        title,
         description: document.getElementById("portDescInput").value.trim(),
         technologies: document.getElementById("portTechInput").value.split(",").map(s => s.trim()).filter(Boolean),
         repoUrl: document.getElementById("portRepoInput").value.trim(),
@@ -933,7 +1269,7 @@
         learnings: document.getElementById("portLearningsInput").value.trim()
       });
       document.getElementById("portfolioModal").classList.add("hidden");
-      persistAndRender();
+      persistAndRender("💼 Proyecto agregado al portafolio");
     };
 
     // Pomodoro Controls
@@ -975,11 +1311,10 @@
             recordPomodoroSession(pomoWorkMins);
             pomoIsBreak = true;
             pomoSecondsLeft = pomoBreakMins * 60;
-            alert("¡Sesión Pomodoro completada y registrada! Inicia tu descanso.");
           } else {
             pomoIsBreak = false;
             pomoSecondsLeft = pomoWorkMins * 60;
-            alert("Descanso terminado. Listo para la siguiente sesión.");
+            showToast("⏰ Descanso terminado. Listo para la siguiente sesión.", false);
           }
           updateClockDisplay();
         }
@@ -1001,13 +1336,55 @@
 
     document.getElementById("pomoCompleteNowBtn").onclick = () => {
       recordPomodoroSession(pomoWorkMins);
-      alert(`Se registraron ${pomoWorkMins} minutos de estudio en tu historial.`);
+    };
+
+    // Registro y edición manual Pomodoro
+    document.getElementById("openManualPomoBtn").onclick = () => openManualPomoModal(null);
+    document.getElementById("closeManualPomoBtn").onclick = () => document.getElementById("manualPomoModal").classList.add("hidden");
+    document.getElementById("cancelManualPomoBtn").onclick = () => document.getElementById("manualPomoModal").classList.add("hidden");
+
+    document.getElementById("manualPomoForm").onsubmit = (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("manualPomoIdInput").value;
+      const topicId = document.getElementById("manualPomoTopicInput").value;
+      const topic = CurriculumData.getTopicById(topicId) || { title: "Estudio General", routeTitle: "Git & GitHub" };
+      const date = document.getElementById("manualPomoDateInput").value;
+      const minutes = Math.max(1, Number(document.getElementById("manualPomoMinutesInput").value) || 45);
+
+      pushUndo(editId ? "Editar sesión Pomodoro" : `Registrar sesión manual (+${minutes}m)`);
+
+      if (editId) {
+        const idx = state.pomodoroHistory.findIndex(x => x.id === editId);
+        if (idx >= 0) {
+          state.pomodoroHistory[idx] = {
+            ...state.pomodoroHistory[idx],
+            topicId: topic.id || "",
+            topicTitle: topic.title,
+            route: topic.routeTitle,
+            date,
+            minutes
+          };
+        }
+      } else {
+        state.pomodoroHistory.push({
+          id: `pom-${Date.now()}`,
+          topicId: topic.id || "",
+          date,
+          topicTitle: topic.title,
+          route: topic.routeTitle,
+          minutes
+        });
+      }
+
+      document.getElementById("manualPomoModal").classList.add("hidden");
+      persistAndRender(editId ? "✏️ Sesión actualizada" : `✅ Sesión manual registrada (+${minutes}m)`);
     };
 
     // Certificados
     document.getElementById("saveCertBtn").onclick = () => {
+      pushUndo("Actualizar certificados");
       state.profile.certificates = Math.max(0, Number(document.getElementById("certificatesInput").value) || 0);
-      persistAndRender();
+      persistAndRender("🎓 Certificados actualizados");
     };
   }
 
@@ -1018,6 +1395,7 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
     bindEvents();
+    updateUndoButtons();
     renderAll();
   });
 })();

@@ -9,10 +9,14 @@ window.LearningOS = window.LearningOS || {};
   const IDB_NAME = "LearningOS_DB";
   const IDB_STORE = "state_snapshots";
 
+  // Fecha local YYYY-MM-DD (evita desfase UTC-5 después de las 7:00 p. m. en Colombia)
   function todayISO(offsetDays = 0) {
     const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().split("T")[0];
+    d.setDate(d.getDate() + Number(offsetDays || 0));
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
   }
 
   function createDefaultState() {
@@ -22,62 +26,54 @@ window.LearningOS = window.LearningOS || {};
         program: "Implementación y Gestión de Bases de Datos (SENA)",
         certificates: 0,
         theme: "dark",
-        dailyTargetMinutes: 90
+        dailyTargetMinutes: 90,
+        chartSyncMode: "pomodoro"
       },
       completedTopics: [],
+      topicCompletionDates: {},
       solvedExercises: [],
       quizScores: {},
       quarterlyChecklist: {},
       tasks: [
         {
           id: "tsk-1",
+          title: "Git & GitHub: Configuración inicial, primer repositorio y commits",
+          route: "Git & GitHub",
+          date: todayISO(0),
+          duration: 45,
+          priority: "Alta",
+          status: "pending",
+          notes: "Completar flujo init, add, commit y subir proyecto a GitHub."
+        },
+        {
+          id: "tsk-2",
           title: "Fundamentos: ¿Qué es una base de datos? y Datos vs Información",
           route: "Bases de Datos",
-          date: todayISO(0),
+          date: todayISO(1),
           duration: 60,
           priority: "Alta",
           status: "pending",
           notes: "Completar teoría, 3 ejercicios y quiz en Modo Aprendiz."
         },
         {
-          id: "tsk-2",
+          id: "tsk-3",
           title: "SGBD y Arquitectura Relacional",
           route: "Bases de Datos",
-          date: todayISO(1),
+          date: todayISO(2),
           duration: 60,
           priority: "Alta",
           status: "pending",
           notes: "Comparar PostgreSQL vs MySQL y resolver mini-proyecto."
-        },
-        {
-          id: "tsk-3",
-          title: "Modelado Conceptual: Entidades, Atributos y Relaciones",
-          route: "Bases de Datos",
-          date: todayISO(2),
-          duration: 90,
-          priority: "Alta",
-          status: "pending",
-          notes: "Diseñar diagrama ER inicial de Biblioteca Digital."
-        },
-        {
-          id: "tsk-4",
-          title: "Cardinalidad (1:1, 1:N, N:M) y Modelo ER",
-          route: "Bases de Datos",
-          date: todayISO(4),
-          duration: 75,
-          priority: "Alta",
-          status: "pending",
-          notes: "Resolver tablas puente para relaciones muchos a muchos."
         }
       ],
       goals: {
         daily: [
-          { id: "g-d1", text: "Completar 1 sesión Pomodoro de 25/5 en Bases de Datos", done: false },
+          { id: "g-d1", text: "Completar 1 sesión Pomodoro de 25/5 en mi ruta activa", done: false },
           { id: "g-d2", text: "Resolver al menos 2 ejercicios prácticos en SQL/BD", done: false }
         ],
         weekly: [
-          { id: "g-w1", text: "Avanzar 3 temas de la Ruta Principal (Bases de Datos)", done: false },
-          { id: "g-w2", text: "Subir ejercicios resueltos a repositorio GitHub", done: false }
+          { id: "g-w1", text: "Dominar flujo Git & GitHub y avanzar 3 temas de Bases de Datos", done: false },
+          { id: "g-w2", text: "Subir avances y ejercicios resueltos a GitHub", done: false }
         ],
         monthly: [
           { id: "g-m1", text: "Dominar Modelo ER y Normalización hasta 3FN", done: false },
@@ -88,34 +84,8 @@ window.LearningOS = window.LearningOS || {};
           { id: "g-q2", text: "Publicar primer proyecto documentado en Portafolio GitHub", done: false }
         ]
       },
-      pomodoroHistory: [
-        {
-          id: "pom-init-1",
-          date: todayISO(-2),
-          topicTitle: "¿Qué es una base de datos?",
-          route: "Bases de Datos",
-          minutes: 50
-        },
-        {
-          id: "pom-init-2",
-          date: todayISO(-1),
-          topicTitle: "Datos vs información",
-          route: "Bases de Datos",
-          minutes: 75
-        }
-      ],
-      portfolio: [
-        {
-          id: "port-seed-1",
-          title: "Biblioteca Digital — Modelo Relacional & PostgreSQL",
-          description: "Sistema de gestión bibliotecaria normalizado en 3FN con control de préstamos, multas, reservas y consultas analíticas SQL.",
-          technologies: ["Bases de Datos", "SQL", "PostgreSQL", "Git", "GitHub"],
-          screenshot: "",
-          videoUrl: "",
-          repoUrl: "https://github.com/acevedoida/biblioteca-digital-sql",
-          learnings: "Diseño de llaves foráneas con integridad referencial ON DELETE RESTRICT, índices B-Tree en búsquedas por ISBN y consultas JOIN."
-        }
-      ],
+      pomodoroHistory: [],
+      portfolio: [],
       delayLog: []
     };
   }
@@ -146,6 +116,7 @@ window.LearningOS = window.LearningOS || {};
 
   const StorageRepo = {
     todayISO,
+    createDefaultState,
     loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -155,7 +126,13 @@ window.LearningOS = window.LearningOS || {};
           return initial;
         }
         const parsed = JSON.parse(raw);
-        return Object.assign(createDefaultState(), parsed);
+        const base = createDefaultState();
+        return {
+          ...base,
+          ...parsed,
+          profile: { ...base.profile, ...(parsed.profile || {}) },
+          topicCompletionDates: parsed.topicCompletionDates || {}
+        };
       } catch (e) {
         console.error("Error leyendo estado local, restaurando por defecto:", e);
         return createDefaultState();
@@ -164,6 +141,17 @@ window.LearningOS = window.LearningOS || {};
     saveState(state) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       syncToIndexedDB(state);
+    },
+    cleanLegacyMockData(state) {
+      const mockPomIds = new Set(["pom-init-1", "pom-init-2"]);
+      const mockPortIds = new Set(["port-seed-1"]);
+      const beforePom = (state.pomodoroHistory || []).length;
+      const beforePort = (state.portfolio || []).length;
+
+      state.pomodoroHistory = (state.pomodoroHistory || []).filter(p => !mockPomIds.has(p.id));
+      state.portfolio = (state.portfolio || []).filter(p => !mockPortIds.has(p.id));
+
+      return (beforePom - state.pomodoroHistory.length) + (beforePort - state.portfolio.length);
     },
     exportJSON(state) {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -182,8 +170,15 @@ window.LearningOS = window.LearningOS || {};
           if (!data.profile || !Array.isArray(data.tasks)) {
             throw new Error("Archivo JSON inválido para Learning OS.");
           }
-          StorageRepo.saveState(data);
-          callback(null, data);
+          const base = createDefaultState();
+          const merged = {
+            ...base,
+            ...data,
+            profile: { ...base.profile, ...(data.profile || {}) },
+            topicCompletionDates: data.topicCompletionDates || {}
+          };
+          StorageRepo.saveState(merged);
+          callback(null, merged);
         } catch (err) {
           callback(err, null);
         }

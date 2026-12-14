@@ -21,26 +21,28 @@
       </div>
 
       <nav class="nav-menu" id="navMenu">
-        <button class="nav-item active" data-view="dashboard">📊 Dashboard</button>
-        <button class="nav-item" data-view="routes">🧭 Rutas &amp; Modo Aprendiz</button>
-        <button class="nav-item" data-view="exercises">🧪 Banco de Ejercicios (300)</button>
-        <button class="nav-item" data-view="planner">🎯 Planificador Adaptativo</button>
-        <button class="nav-item" data-view="calendar">📅 Calendario Interactivo</button>
-        <button class="nav-item" data-view="quarterly">🏗️ Proyectos Trimestrales</button>
-        <button class="nav-item" data-view="portfolio">💼 Portafolio GitHub</button>
-        <button class="nav-item" data-view="pomodoro">⏱️ Pomodoro &amp; Enfoque</button>
-        <button class="nav-item" data-view="achievements">🏆 Logros &amp; Recursos</button>
+        <button class="nav-item active" data-view="dashboard" data-help="Métricas generales, racha activa, gráficas de estudio y siguiente tema recomendado">📊 Dashboard</button>
+        <button class="nav-item" data-view="routes" data-help="Temario secuencial con teoría, recursos oficiales, ejercicios con pistas, quiz y mini-proyecto">🧭 Rutas &amp; Modo Aprendiz</button>
+        <button class="nav-item" data-view="exercises" data-help="Repositorio filtrable de 300 ejercicios graduados con pistas y solución paso a paso">🧪 Banco de Ejercicios (300)</button>
+        <button class="nav-item" data-view="planner" data-help="Motor de reprogramación ante retrasos y gestión de metas diarias, semanales y trimestrales">🎯 Planificador Adaptativo</button>
+        <button class="nav-item" data-view="calendar" data-help="Calendario mensual para programar, posponer, editar o completar tareas de estudio">📅 Calendario Interactivo</button>
+        <button class="nav-item" data-view="quarterly" data-help="Especificaciones, rúbricas y checklist de los 4 proyectos integradores del año">🏗️ Proyectos Trimestrales</button>
+        <button class="nav-item" data-view="portfolio" data-help="Documentación de proyectos terminados con generación automática de README.md">💼 Portafolio GitHub</button>
+        <button class="nav-item" data-view="pomodoro" data-help="Temporizador de enfoque 25/5, 50/10 o personalizado con historial editable">⏱️ Pomodoro &amp; Enfoque</button>
+        <button class="nav-item" data-view="achievements" data-help="Insignias desbloqueables, registro de certificados y enlaces oficiales gratuitos">🏆 Logros &amp; Recursos</button>
       </nav>
 
       <div class="sidebar-footer">
         <div class="streak-pill" id="sidebarStreak">🔥 0 días de racha</div>
         <div class="sidebar-actions">
-          <button class="btn btn-sm btn-ghost" id="toggleThemeBtn" title="Cambiar tema">🌓 Tema</button>
-          <button class="btn btn-sm btn-ghost" id="exportBackupBtn" title="Exportar respaldo JSON">💾 Backup</button>
-          <label class="btn btn-sm btn-ghost" title="Importar respaldo JSON">
+          <button class="btn btn-sm btn-ghost" id="toggleThemeBtn" data-help="Alterna entre modo oscuro y modo claro">🌓 Tema</button>
+          <button class="btn btn-sm btn-ghost" id="exportBackupBtn" data-help="Descarga una copia de seguridad completa en formato JSON">💾 Backup</button>
+          <label class="btn btn-sm btn-ghost" data-help="Restaura tu progreso desde un archivo de respaldo JSON">
             📂 Restaurar
             <input type="file" id="importBackupInput" accept=".json" hidden />
           </label>
+          <button class="btn btn-sm btn-ghost" id="openDataModalBtn" data-help="Limpia datos de prueba heredados, sincroniza métricas o reinicia la app">🛠️ Datos</button>
+          <button class="btn btn-sm btn-primary" id="openHelpModalBtn" data-help="Abre el manual detallado de todos los módulos y botones de Learning OS">❓ Guía</button>
         </div>
       </div>
     </aside>
@@ -48,14 +50,15 @@
     <!-- MAIN CONTENT -->
     <main class="main-content">
       <header class="topbar">
-        <button class="btn btn-ghost mobile-menu-btn" id="mobileMenuBtn">☰</button>
+        <button class="btn btn-ghost mobile-menu-btn" id="mobileMenuBtn" data-help="Mostrar u ocultar el menú lateral">☰</button>
         <div class="topbar-greeting">
           <h2 id="viewTitle">Dashboard Principal</h2>
-          <p id="viewSubtitle">Prioridad actual: Fundamentos de Bases de Datos &amp; SQL</p>
+          <p id="viewSubtitle">Etapa inicial: Git &amp; GitHub → Bases de Datos &amp; SQL</p>
         </div>
         <div class="topbar-right">
           <span class="badge badge-warning hidden" id="delayAlertBadge">⚠️ Retraso detectado</span>
-          <button class="btn btn-primary btn-sm" id="quickPomodoroBtn">▶ Iniciar Pomodoro</button>
+          <button class="btn btn-ghost btn-sm" id="globalUndoBtn" disabled data-help="Revierte la última acción realizada (atajo: Ctrl + Z)">↩ Deshacer</button>
+          <button class="btn btn-primary btn-sm" id="quickPomodoroBtn" data-help="Ir directamente al temporizador Pomodoro">▶ Iniciar Pomodoro</button>
         </div>
       </header>
 
@@ -64,6 +67,19 @@
         <div class="recommendation-banner" id="recommendationBanner"></div>
 
         <div class="kpi-grid" id="dashboardKpis"></div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h3>Sincronización de Gráficas de Estudio</h3>
+              <span class="text-muted">Elige si las barras reflejan solo sesiones Pomodoro o también temas completados</span>
+            </div>
+            <select id="chartSyncMode" class="input input-sm" style="max-width:290px" data-help="Cambia la fuente de cálculo de las gráficas semanales y mensuales">
+              <option value="pomodoro">Solo Sesiones Pomodoro</option>
+              <option value="combined">Pomodoro + Temas Completados</option>
+            </select>
+          </div>
+        </div>
 
         <div class="charts-grid">
           <div class="card">
@@ -86,7 +102,7 @@
         <div class="card mt-16">
           <div class="card-header">
             <h3>Avance por Ruta de Aprendizaje</h3>
-            <span class="text-muted">Orden recomendado: Bases de Datos → Python/JS → React → Docker</span>
+            <span class="text-muted">Orden recomendado: Git &amp; GitHub → Bases de Datos → Python → JS → React → Docker</span>
           </div>
           <div id="routeProgressBars" class="route-bars-container"></div>
         </div>
@@ -114,7 +130,7 @@
       <section class="view" id="view-exercises">
         <div class="card mb-16">
           <div class="filters-bar">
-            <select id="exCategoryFilter" class="input">
+            <select id="exCategoryFilter" class="input" data-help="Filtra los ejercicios por tecnología">
               <option value="ALL">Todas las Categorías (300)</option>
               <option value="Bases de Datos">Bases de Datos (100)</option>
               <option value="SQL">SQL (50)</option>
@@ -122,13 +138,13 @@
               <option value="Python">Python (50)</option>
               <option value="JavaScript">JavaScript (50)</option>
             </select>
-            <select id="exDifficultyFilter" class="input">
+            <select id="exDifficultyFilter" class="input" data-help="Filtra por nivel de dificultad">
               <option value="ALL">Todas las Dificultades</option>
               <option value="Básico">Básico</option>
               <option value="Intermedio">Intermedio</option>
               <option value="Avanzado">Avanzado</option>
             </select>
-            <select id="exStatusFilter" class="input">
+            <select id="exStatusFilter" class="input" data-help="Muestra ejercicios pendientes o ya resueltos">
               <option value="ALL">Todos los Estados</option>
               <option value="pending">Pendientes</option>
               <option value="solved">Resueltos</option>
@@ -149,9 +165,10 @@
               <p class="text-muted">Si te atrasas por trabajo, estudio SENA o imprevistos, Learning OS recalcula tus fechas sin sobrecargarte.</p>
             </div>
             <div class="delay-controls">
-              <input type="number" id="delayDaysInput" class="input input-sm" value="5" min="1" max="60" />
-              <button class="btn btn-warning" id="simulateDelayBtn">⚡ Reorganizar por Atraso (N días)</button>
-              <button class="btn btn-primary" id="autoFixOverdueBtn">🔄 Reprogramar Vencidas Hoy</button>
+              <input type="number" id="delayDaysInput" class="input input-sm" value="5" min="1" max="60" title="Cantidad de días de atraso a simular o aplicar" />
+              <button class="btn btn-warning" id="simulateDelayBtn" data-help="Desplaza tus tareas pendientes N días equilibrando la carga diaria">⚡ Reorganizar por Atraso (N días)</button>
+              <button class="btn btn-primary" id="autoFixOverdueBtn" data-help="Reprograma únicamente las tareas vencidas distribuyéndolas desde hoy">🔄 Reprogramar Vencidas Hoy</button>
+              <button class="btn btn-ghost" id="undoPlannerBtn" disabled data-help="Revierte la última reorganización del planificador">↩ Deshacer Cambio</button>
             </div>
           </div>
           <div id="delayReportBox" class="delay-report mt-12"></div>
@@ -164,15 +181,15 @@
       <section class="view" id="view-calendar">
         <div class="calendar-toolbar card mb-16">
           <div class="cal-nav">
-            <button class="btn btn-ghost btn-sm" id="prevMonthBtn">◀ Anterior</button>
+            <button class="btn btn-ghost btn-sm" id="prevMonthBtn" data-help="Ir al mes anterior">◀ Anterior</button>
             <h3 id="calendarMonthLabel">Mes Año</h3>
-            <button class="btn btn-ghost btn-sm" id="nextMonthBtn">Siguiente ▶</button>
+            <button class="btn btn-ghost btn-sm" id="nextMonthBtn" data-help="Ir al mes siguiente">Siguiente ▶</button>
           </div>
           <div class="cal-filters">
-            <button class="btn btn-sm btn-ghost cal-filter active" data-calfilter="ALL">Todas</button>
-            <button class="btn btn-sm btn-ghost cal-filter" data-calfilter="OVERDUE">⚠️ Vencidas</button>
-            <button class="btn btn-sm btn-ghost cal-filter" data-calfilter="COMPLETED">✅ Completadas</button>
-            <button class="btn btn-sm btn-primary" id="openTaskModalBtn">+ Nueva Tarea</button>
+            <button class="btn btn-sm btn-ghost cal-filter active" data-calfilter="ALL" data-help="Muestra las tareas del día seleccionado">Todas</button>
+            <button class="btn btn-sm btn-ghost cal-filter" data-calfilter="OVERDUE" data-help="Lista todas las tareas pendientes con fecha anterior a hoy">⚠️ Vencidas</button>
+            <button class="btn btn-sm btn-ghost cal-filter" data-calfilter="COMPLETED" data-help="Lista todas las tareas ya marcadas como completadas">✅ Completadas</button>
+            <button class="btn btn-sm btn-primary" id="openTaskModalBtn" data-help="Crea una nueva tarea programada en el calendario">+ Nueva Tarea</button>
           </div>
         </div>
 
@@ -207,7 +224,7 @@
               <h3>💼 Portafolio Profesional GitHub — Nicolás</h3>
               <p class="text-muted">Documenta tus proyectos con arquitectura, evidencias y aprendizajes listos para reclutadores.</p>
             </div>
-            <button class="btn btn-primary" id="openPortfolioModalBtn">+ Agregar Proyecto</button>
+            <button class="btn btn-primary" id="openPortfolioModalBtn" data-help="Agrega un nuevo proyecto técnico a tu portafolio">+ Agregar Proyecto</button>
           </div>
         </div>
         <div class="portfolio-grid" id="portfolioGrid"></div>
@@ -219,25 +236,26 @@
           <div class="card text-center">
             <h3>Temporizador de Enfoque</h3>
             <div class="pomodoro-modes">
-              <button class="btn btn-sm btn-primary pomo-mode active" data-work="25" data-break="5">25 / 5 Clásico</button>
-              <button class="btn btn-sm btn-ghost pomo-mode" data-work="50" data-break="10">50 / 10 Profundo</button>
-              <button class="btn btn-sm btn-ghost pomo-mode" data-work="custom" data-break="custom">⚙️ Personalizado</button>
+              <button class="btn btn-sm btn-primary pomo-mode active" data-work="25" data-break="5" data-help="Configura 25 minutos de estudio y 5 de descanso">25 / 5 Clásico</button>
+              <button class="btn btn-sm btn-ghost pomo-mode" data-work="50" data-break="10" data-help="Configura 50 minutos de enfoque profundo y 10 de descanso">50 / 10 Profundo</button>
+              <button class="btn btn-sm btn-ghost pomo-mode" data-work="custom" data-break="custom" data-help="Define tus propios minutos de trabajo y descanso">⚙️ Personalizado</button>
             </div>
             <div class="custom-pomo hidden" id="customPomoBox">
               <label>Trabajo (min): <input type="number" id="customWorkInput" class="input input-sm" value="40" min="5" max="120" /></label>
               <label>Descanso (min): <input type="number" id="customBreakInput" class="input input-sm" value="8" min="1" max="30" /></label>
-              <button class="btn btn-sm btn-secondary" id="applyCustomPomoBtn">Aplicar</button>
+              <button class="btn btn-sm btn-secondary" id="applyCustomPomoBtn" data-help="Aplica los tiempos personalizados al reloj">Aplicar</button>
             </div>
             <div class="pomo-phase" id="pomoPhaseLabel">SESIÓN DE ESTUDIO</div>
             <div class="pomo-clock" id="pomoClockDisplay">25:00</div>
             <div class="mb-12">
-              <select id="pomoTopicSelect" class="input"></select>
+              <select id="pomoTopicSelect" class="input" data-help="Selecciona el tema al que se sumarán los minutos estudiados"></select>
             </div>
             <div class="pomo-controls">
-              <button class="btn btn-primary" id="pomoStartBtn">▶ Iniciar</button>
-              <button class="btn btn-ghost" id="pomoPauseBtn">⏸ Pausar</button>
-              <button class="btn btn-ghost" id="pomoResetBtn">↺ Reiniciar</button>
-              <button class="btn btn-secondary" id="pomoCompleteNowBtn">✓ Registrar Sesión</button>
+              <button class="btn btn-primary" id="pomoStartBtn" data-help="Inicia la cuenta regresiva del temporizador">▶ Iniciar</button>
+              <button class="btn btn-ghost" id="pomoPauseBtn" data-help="Pausa el reloj sin perder el tiempo transcurrido">⏸ Pausar</button>
+              <button class="btn btn-ghost" id="pomoResetBtn" data-help="Restablece el reloj a los minutos iniciales">↺ Reiniciar</button>
+              <button class="btn btn-secondary" id="pomoCompleteNowBtn" data-help="Guarda inmediatamente una sesión con los minutos del modo actual">✓ Registrar Sesión</button>
+              <button class="btn btn-ghost" id="openManualPomoBtn" data-help="Registra manualmente una sesión estudiada fuera del temporizador">+ Manual</button>
             </div>
           </div>
 
@@ -259,7 +277,7 @@
             <div class="cert-control">
               <span class="text-muted">Certificados obtenidos:</span>
               <input type="number" id="certificatesInput" class="input input-sm" min="0" max="50" value="0" />
-              <button class="btn btn-sm btn-primary" id="saveCertBtn">Guardar</button>
+              <button class="btn btn-sm btn-primary" id="saveCertBtn" data-help="Guarda tu número total de certificados oficiales">Guardar</button>
             </div>
           </div>
           <div class="badges-grid" id="badgesGrid"></div>
@@ -286,11 +304,12 @@
       <form id="taskForm" class="form-stack">
         <input type="hidden" id="taskIdInput" />
         <label>Título de la tarea
-          <input type="text" id="taskTitleInput" class="input" required placeholder="Ej. Practicar Normalización 3FN" />
+          <input type="text" id="taskTitleInput" class="input" required placeholder="Ej. Configurar repositorio GitHub y primer commit" />
         </label>
         <div class="form-row">
           <label>Ruta / Categoría
             <select id="taskRouteInput" class="input">
+              <option value="Git & GitHub">Git &amp; GitHub</option>
               <option value="Bases de Datos">Bases de Datos</option>
               <option value="SQL">SQL</option>
               <option value="PostgreSQL">PostgreSQL</option>
@@ -370,6 +389,79 @@
       </form>
     </div>
   </div>
+
+  <!-- MODAL: REGISTRO / EDICIÓN SESIÓN POMODORO -->
+  <div class="modal-backdrop hidden" id="manualPomoModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="manualPomoModalTitle">Registrar Sesión de Estudio</h3>
+        <button class="btn btn-ghost btn-sm" id="closeManualPomoBtn">✕</button>
+      </div>
+      <form id="manualPomoForm" class="form-stack">
+        <input type="hidden" id="manualPomoIdInput" />
+        <label>Tema estudiado
+          <select id="manualPomoTopicInput" class="input"></select>
+        </label>
+        <div class="form-row">
+          <label>Fecha de estudio
+            <input type="date" id="manualPomoDateInput" class="input" required />
+          </label>
+          <label>Duración (minutos)
+            <input type="number" id="manualPomoMinutesInput" class="input" value="45" min="1" max="600" required />
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="cancelManualPomoBtn">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Sesión</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GESTIÓN DE DATOS (🛠️ DATOS) -->
+  <div class="modal-backdrop hidden" id="dataManagerModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🛠️ Gestión y Limpieza de Datos Locales</h3>
+        <button class="btn btn-ghost btn-sm" id="closeDataModalBtn">✕</button>
+      </div>
+      <div class="form-stack">
+        <p class="text-muted">Tus datos se almacenan localmente en tu navegador (<code>localStorage</code> + <code>IndexedDB</code>). Usa estas herramientas para mantener tu progreso limpio:</p>
+        <div class="q-box">
+          <h4>🧹 Limpiar registros de ejemplo iniciales</h4>
+          <p class="text-muted mt-12">Elimina sesiones o proyectos de demostración heredados de versiones anteriores sin borrar tus temas completados, ejercicios ni tareas reales.</p>
+          <button type="button" class="btn btn-sm btn-secondary mt-12" id="cleanMockDataBtn">Limpiar Datos Ficticios Heredados</button>
+        </div>
+        <div class="q-box">
+          <h4>🔄 Recalcular y sincronizar métricas</h4>
+          <p class="text-muted mt-12">Verifica la integridad de fechas locales, rachas y respaldo en IndexedDB.</p>
+          <button type="button" class="btn btn-sm btn-ghost mt-12" id="recalcMetricsBtn">Sincronizar Estado Ahora</button>
+        </div>
+        <div class="error-box">
+          <h4>⚠️ Reinicio completo de fábrica</h4>
+          <p class="text-muted">Borra todo tu avance local y vuelve al estado inicial limpio. Exporta un <strong>Backup JSON</strong> antes si deseas conservar tu historial.</p>
+          <button type="button" class="btn btn-sm btn-danger mt-12" id="factoryResetBtn">Reiniciar Todo desde Cero</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GUÍA DEL SISTEMA Y DICCIONARIO DE BOTONES (❓ GUÍA) -->
+  <div class="modal-backdrop hidden" id="helpModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>❓ Guía de Módulos y Botones — Learning OS</h3>
+        <button class="btn btn-ghost btn-sm" id="closeHelpModalBtn">✕</button>
+      </div>
+      <div class="mb-12">
+        <input type="text" id="helpSearchInput" class="input" placeholder="Buscar botón o función (ej. Deshacer, Backup, Pomodoro, Atraso, Git)..." />
+      </div>
+      <div id="helpSectionsContainer" class="help-scroll-area"></div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES TOAST -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="js/storage.js"></script>
   <script src="js/data-curriculum.js"></script>

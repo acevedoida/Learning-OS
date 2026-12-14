@@ -7,12 +7,15 @@ window.LearningOS = window.LearningOS || {};
 (function (ns) {
   function addDaysISO(dateISO, days) {
     const [y, m, d] = dateISO.split("-").map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    dt.setUTCDate(dt.getUTCDate() + Number(days));
-    return dt.toISOString().split("T")[0];
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + Number(days));
+    const yy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getDate()).padStart(2, "0");
+    return `${yy}-${mm}-${dd}`;
   }
 
-  // 1. MOTOR DE RECOMENDACIÓN INTELIGENTE (Prioriza Bases de Datos en orden exacto)
+  // 1. MOTOR DE RECOMENDACIÓN INTELIGENTE (Prioriza Git & GitHub -> Bases de Datos -> FullStack)
   const RecommendationEngine = {
     getNextRecommendation(state) {
       const completedSet = new Set(state.completedTopics || []);
@@ -35,7 +38,7 @@ window.LearningOS = window.LearningOS || {};
         }
       }
 
-      return null; // ¡Todas las rutas completadas!
+      return null;
     }
   };
 
@@ -52,7 +55,6 @@ window.LearningOS = window.LearningOS || {};
       const dailyCapMinutes = state.profile?.dailyTargetMinutes || 90;
       const dailyLoad = {};
 
-      // Calcular carga actual de tareas pendientes futuras
       (state.tasks || []).forEach(t => {
         if (t.status !== "completed" && t.date >= today) {
           dailyLoad[t.date] = (dailyLoad[t.date] || 0) + (t.duration || 60);
@@ -63,12 +65,10 @@ window.LearningOS = window.LearningOS || {};
       state.tasks = (state.tasks || []).map(task => {
         if (task.status === "completed") return task;
 
-        // Desplazar tareas vencidas o impactadas por el atraso de N días
         let candidateDate = task.date < today
           ? addDaysISO(today, 1)
           : addDaysISO(task.date, days);
 
-        // Balanceo inteligente: evitar saturar un mismo día más allá de 2x la meta diaria
         while ((dailyLoad[candidateDate] || 0) + (task.duration || 60) > dailyCapMinutes * 2) {
           candidateDate = addDaysISO(candidateDate, 1);
         }
@@ -101,7 +101,7 @@ window.LearningOS = window.LearningOS || {};
       state.tasks = (state.tasks || []).map(task => {
         if (task.status !== "completed" && task.date < today) {
           const newDate = addDaysISO(today, cursorOffset);
-          cursorOffset += 1; // Distribuye 1 tarea vencida por día para evitar frustración
+          cursorOffset += 1;
           count++;
           return { ...task, date: newDate, rescheduleCount: (task.rescheduleCount || 0) + 1 };
         }
@@ -118,6 +118,7 @@ window.LearningOS = window.LearningOS || {};
       const activeDates = new Set();
       (state.pomodoroHistory || []).forEach(p => { if (p.date) activeDates.add(p.date); });
       (state.tasks || []).forEach(t => { if (t.status === "completed" && t.date) activeDates.add(t.date); });
+      Object.values(state.topicCompletionDates || {}).forEach(d => { if (d) activeDates.add(d); });
 
       if (activeDates.size === 0) return 0;
 
@@ -152,40 +153,71 @@ window.LearningOS = window.LearningOS || {};
         return checks.length === qp.checklist.length && qp.checklist.length > 0;
       });
 
+      const allBadges = [
+        {
+          id: "badge-first-git",
+          icon: "🐙",
+          title: "Primer Repositorio GitHub",
+          description: "Domina la sincronización remota en GitHub completando el tema 4 de Git & GitHub."
+        },
+        ...ns.ProjectsData.BADGES
+      ];
+
       const unlockedMap = {
+        "badge-first-git": completed.has("git-04"),
         "badge-first-sql": completed.has("db-12") || solved.some(id => id.startsWith("sql-")),
         "badge-first-join": completed.has("db-19"),
         "badge-first-db": first11DbDone,
-        "badge-first-project": quarterlyDone || (state.portfolio || []).length >= 2,
+        "badge-first-project": quarterlyDone || (state.portfolio || []).length >= 1,
         "badge-streak-7": streak >= 7,
         "badge-streak-30": streak >= 30,
         "badge-first-cert": Number(state.profile?.certificates || 0) >= 1
       };
 
-      return ns.ProjectsData.BADGES.map(b => ({
+      return allBadges.map(b => ({
         ...b,
         unlocked: Boolean(unlockedMap[b.id])
       }));
     }
   };
 
-  // 4. MOTOR DE ANALÍTICA Y GRÁFICAS CANVAS NATIVAS (100% Offline, sin dependencias)
+  // 4. MOTOR DE ANALÍTICA Y GRÁFICAS CANVAS NATIVAS
   const AnalyticsEngine = {
+    getTopicMinutesByDate(state) {
+      const map = {};
+      const dates = state.topicCompletionDates || {};
+      (state.completedTopics || []).forEach(tid => {
+        const date = dates[tid];
+        if (!date) return;
+        const topic = ns.CurriculumData.getTopicById(tid);
+        if (topic) {
+          map[date] = (map[date] || 0) + Number(topic.duration || 0);
+        }
+      });
+      return map;
+    },
+
     getWeeklySeries(state) {
+      const mode = state.profile?.chartSyncMode || "pomodoro";
+      const topicMinsMap = mode === "combined" ? this.getTopicMinutesByDate(state) : {};
       const labels = [];
       const values = [];
+
       for (let i = 6; i >= 0; i--) {
         const iso = ns.StorageRepo.todayISO(-i);
-        labels.push(iso.slice(5)); // MM-DD
-        const mins = (state.pomodoroHistory || [])
+        labels.push(iso.slice(5));
+        const pomoMins = (state.pomodoroHistory || [])
           .filter(p => p.date === iso)
           .reduce((acc, p) => acc + Number(p.minutes || 0), 0);
-        values.push(Number((mins / 60).toFixed(2)));
+        const extraMins = topicMinsMap[iso] || 0;
+        values.push(Number(((pomoMins + extraMins) / 60).toFixed(2)));
       }
       return { labels, values };
     },
 
     getMonthlySeries(state) {
+      const mode = state.profile?.chartSyncMode || "pomodoro";
+      const topicMinsMap = mode === "combined" ? this.getTopicMinutesByDate(state) : {};
       const now = new Date();
       const labels = [];
       const values = [];
@@ -195,10 +227,16 @@ window.LearningOS = window.LearningOS || {};
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
         const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         labels.push(`${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`);
-        const mins = (state.pomodoroHistory || [])
+
+        const pomoMins = (state.pomodoroHistory || [])
           .filter(p => (p.date || "").startsWith(ym))
           .reduce((acc, p) => acc + Number(p.minutes || 0), 0);
-        values.push(Number((mins / 60).toFixed(1)));
+
+        const extraMins = Object.entries(topicMinsMap)
+          .filter(([date]) => date.startsWith(ym))
+          .reduce((acc, [, mins]) => acc + mins, 0);
+
+        values.push(Number(((pomoMins + extraMins) / 60).toFixed(1)));
       }
       return { labels, values };
     },
@@ -222,7 +260,6 @@ window.LearningOS = window.LearningOS || {};
       const plotH = height - pad.top - pad.bottom;
       const maxVal = Math.max(2, ...values) * 1.15;
 
-      // Líneas guía
       ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
       ctx.fillStyle = "#94a3b8";
       ctx.font = "11px sans-serif";
